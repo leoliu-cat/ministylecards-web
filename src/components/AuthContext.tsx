@@ -5,7 +5,7 @@ import { auth } from '../lib/firebase';
 interface AuthContextType {
   user: User | { email: string, uid?: string } | null;
   loading: boolean;
-  loginWithEmailOtp: (email: string) => void;
+  loginWithEmailOtp: (email: string, token?: string) => void;
   setAuthToken: (token: string) => void;
   logout: () => void;
 }
@@ -47,10 +47,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const loginWithEmailOtp = (email: string) => {
-    localStorage.setItem('custom_auth_email', email);
-    setCustomUser({ email, uid: 'custom-' + email });
-    setSessionToken(localStorage.getItem('website_token'));
+  const loginWithEmailOtp = (email: string, token?: string) => {
+    const cleanEmail = email.trim();
+    localStorage.setItem('custom_auth_email', cleanEmail);
+    setCustomUser({ email: cleanEmail, uid: 'custom-' + cleanEmail });
+    if (token) {
+      localStorage.setItem('website_token', token);
+      setSessionToken(token);
+    } else {
+      setSessionToken(localStorage.getItem('website_token'));
+    }
   };
 
   const logout = async () => {

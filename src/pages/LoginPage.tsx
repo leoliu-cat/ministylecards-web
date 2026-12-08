@@ -62,7 +62,8 @@ export function LoginPage() {
   };
 
   const handleGetCode = async () => {
-     if (!inputValue.trim() || !inputValue.includes('@')) {
+     const cleanEmail = inputValue.trim();
+     if (!cleanEmail || !cleanEmail.includes('@')) {
         setErrorText("請輸入有效的 Email 信箱");
         return;
      }
@@ -74,15 +75,16 @@ export function LoginPage() {
          const res = await fetch(`${API_BASE_URL}/api/auth/send-verification-code`, {
              method: 'POST',
              headers: { 'Content-Type': 'application/json' },
-             body: JSON.stringify({ email: inputValue })
+             body: JSON.stringify({ email: cleanEmail })
          });
          
          const data = await res.json().catch(() => ({}));
 
-         if (!res.ok || !data.success) {
-             throw new Error(data.error || "發送失敗");
+         if (!res.ok || data?.success === false) {
+             throw new Error(data?.error || data?.message || `發送失敗 (${res.status})`);
          }
          
+         setInputValue(cleanEmail);
          setEmailSent(true);
      } catch (e: any) {
          console.error(e);
@@ -93,7 +95,12 @@ export function LoginPage() {
   };
 
   const handleVerifyCode = async () => {
-      if (!otpCode || otpCode.length < 6) return;
+      const cleanEmail = inputValue.trim();
+      const cleanCode = otpCode.replace(/\s+/g, '');
+      if (cleanCode.length < 6) {
+          setErrorText("請輸入完整的 6 位數驗證碼");
+          return;
+      }
       setIsLoading(true);
       setErrorText("");
       
@@ -101,25 +108,41 @@ export function LoginPage() {
          const res = await fetch(`${API_BASE_URL}/api/auth/verify-code`, {
              method: 'POST',
              headers: { 'Content-Type': 'application/json' },
-             body: JSON.stringify({ email: inputValue, code: otpCode })
+             body: JSON.stringify({ email: cleanEmail, code: cleanCode })
          });
          
          const data = await res.json().catch(() => ({}));
 
-         if (!res.ok || !data.success) {
-             throw new Error(data.error || "驗證碼錯誤");
+         if (!res.ok || data?.success === false) {
+             throw new Error(data?.error || data?.message || `驗證碼錯誤或已過期 (${res.status})`);
          }
 
-         const t = data.token || data.access_token || data.data?.token || data.data?.access_token;
-         if (t) {
-             setAuthToken(t);
+         const authHeader = res.headers.get('authorization');
+         const headerToken = authHeader?.replace(/^Bearer\s+/i, '').trim();
+         const t =
+           data?.token ||
+           data?.access_token ||
+           data?.website_token ||
+           data?.jwt ||
+           data?.auth_token ||
+           data?.user?.token ||
+           data?.data?.token ||
+           data?.data?.access_token ||
+           data?.data?.website_token ||
+           data?.data?.jwt ||
+           headerToken;
+
+         if (!t) {
+             console.warn('verify-code succeeded without token field. Response keys:', Object.keys(data || {}));
+             throw new Error("驗證成功，但後端未回傳登入憑證 (token)，請改用「使用 Google 帳號登入」或聯絡客服處理。");
          }
 
-         loginWithEmailOtp(inputValue);
+         loginWithEmailOtp(cleanEmail, t);
          navigate(from, { replace: true });
          
       } catch (e: any) {
-          setErrorText(e.message || "系統發生錯誤。");
+          console.error('OTP verify error:', e);
+          setErrorText(e.message || "系統發生錯誤，請稍後再試。");
       } finally {
           setIsLoading(false);
       }
@@ -191,7 +214,9 @@ export function LoginPage() {
                      </div>
 
                      {errorText && (
-                        <p className="text-red-500 text-sm mb-4 text-center">{errorText}</p>
+                        <div className="bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded mb-4 text-center">
+                           {errorText}
+                        </div>
                      )}
 
                      {!emailSent ? (
@@ -201,7 +226,7 @@ export function LoginPage() {
                                <span className="relative bg-white px-4 text-xs text-gray-400">或</span>
                             </div>
 
-                            <div className="space-y-4 mb-3">
+                            <form onSubmit={(e) => { e.preventDefault(); handleGetCode(); }} className="space-y-4 mb-3">
                                <input 
                                   type="email" 
                                   value={inputValue}
@@ -211,12 +236,12 @@ export function LoginPage() {
                                   disabled={isLoading}
                                />
                                <button 
-                                  onClick={handleGetCode}
+                                  type="submit"
                                   disabled={isLoading}
                                   className="w-full bg-[#f4eee8] hover:bg-[#ebdccc] disabled:opacity-50 text-[#7a6052] font-medium py-3.5 rounded transition-colors tracking-wide text-sm">
                                   {isLoading ? '發送中...' : '使用 Email 登入/註冊'}
                                </button>
-                            </div>
+                            </form>
                             <p className="text-center text-xs text-gray-400 tracking-wide mb-12">
                                若想串接 Resend 寄送驗證信，我們需要準備客製化後端
                             </p>
@@ -232,28 +257,32 @@ export function LoginPage() {
                                已寄送驗證碼至 <span className="font-medium text-gray-900">{inputValue}</span>
                             </p>
 
-                            <div className="space-y-4 mb-3">
+                            <form onSubmit={(e) => { e.preventDefault(); handleVerifyCode(); }} className="space-y-4 mb-3">
                                <input 
                                   type="text" 
+                                  inputMode="numeric"
+                                  autoComplete="one-time-code"
+                                  autoFocus
                                   value={otpCode}
-                                  onChange={(e) => setOtpCode(e.target.value)}
+                                  onChange={(e) => setOtpCode(e.target.value.replace(/\s+/g, '').slice(0, 6))}
                                   placeholder="請輸入 Email 收到 6 位數驗證碼" 
                                   maxLength={6}
                                   className="w-full tracking-widest text-center border border-gray-300 rounded px-4 py-3.5 text-sm focus:outline-none focus:ring-1 focus:ring-[#c98f6a] focus:border-[#c98f6a]"
                                   disabled={isLoading}
                                />
                                <button 
-                                  onClick={handleVerifyCode}
-                                  disabled={isLoading || otpCode.length < 6}
-                                  className="w-full bg-[#3d342e] hover:bg-[#2b2520] disabled:opacity-50 text-white font-medium py-3.5 rounded transition-colors tracking-wide text-sm">
+                                  type="submit"
+                                  disabled={isLoading || otpCode.trim().length < 6}
+                                  className="w-full bg-[#3d342e] hover:bg-[#2b2520] disabled:opacity-50 text-white font-medium py-3.5 rounded transition-colors tracking-wide text-sm cursor-pointer">
                                   {isLoading ? '驗證中...' : '登入'}
                                </button>
                                <button 
-                                  onClick={() => { setEmailSent(false); setOtpCode(""); }}
+                                  type="button"
+                                  onClick={() => { setEmailSent(false); setOtpCode(""); setErrorText(""); }}
                                   className="w-full text-center text-xs text-gray-500 hover:text-gray-900 mt-4 underline underline-offset-2">
                                   重新輸入 Email
                                </button>
-                            </div>
+                            </form>
                          </>
                      )}
                   </div>
