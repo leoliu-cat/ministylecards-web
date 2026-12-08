@@ -10,10 +10,11 @@ export function TappayResultPage() {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const status = params.get('status');
+    const orderId = params.get('order_id');
 
     if (status === '0') {
       clearCart();
-      navigate('/order/success', { replace: true });
+      navigate(orderId ? `/order/success?order_id=${encodeURIComponent(orderId)}` : '/order/success', { replace: true });
     } else {
       navigate('/checkout?payment_error=true', { replace: true });
     }

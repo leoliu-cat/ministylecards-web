@@ -16,16 +16,16 @@ export function CartPage() {
   };
 
   // Calculations
-  const productsSubtotal = cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-  const customizationsSubtotal = cartItems.reduce((sum, item) => {
+  const productsSubtotal = Math.round(cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0));
+  const customizationsSubtotal = Math.round(cartItems.reduce((sum, item) => {
     const itemCustomTotal = item.customizations.reduce((cSum, c) => cSum + c.price, 0);
     return sum + itemCustomTotal; // assuming customizations added once for the whole configuration
-  }, 0);
-  const shippingFee = cartItems.reduce((sum, item) => sum + (item.shippingFee !== undefined && item.shippingFee !== null ? item.shippingFee : 120), 0);
-  const totalPrice = productsSubtotal + customizationsSubtotal + shippingFee;
+  }, 0));
+  const shippingFee = Math.round(cartItems.reduce((sum, item) => sum + (item.shippingFee !== undefined && item.shippingFee !== null ? item.shippingFee : 120), 0));
+  const totalPrice = Math.round(productsSubtotal + customizationsSubtotal + shippingFee);
 
   const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 }).format(price);
+    return new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(price));
   };
 
   return (
@@ -178,12 +178,17 @@ export function CartPage() {
                                     </div>
                                     <div className="flex items-center justify-between md:justify-end gap-6 mt-1 md:mt-0">
                                         <span className="text-[14px] font-serif text-gray-700">{formatPrice(custom.price)}</span>
-                                        <button 
-                                            onClick={() => removeCustomization(item.id, custom.id)}
-                                            className="text-gray-300 hover:text-gray-600 transition-colors"
-                                        >
-                                            <X size={16} />
-                                        </button>
+                                        {!(custom.name === '基本上機費' || custom.name?.includes('上機費')) ? (
+                                          <button 
+                                              onClick={() => removeCustomization(item.id, custom.id)}
+                                              className="text-gray-300 hover:text-gray-600 transition-colors"
+                                              aria-label={`移除 ${custom.name}`}
+                                          >
+                                              <X size={16} />
+                                          </button>
+                                        ) : (
+                                          <span className="w-4 shrink-0" aria-hidden="true" />
+                                        )}
                                     </div>
                                 </div>
                             </div>

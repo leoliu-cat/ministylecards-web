@@ -8,6 +8,23 @@ export function OrderSuccessPage() {
 
   useEffect(() => {
     clearCart();
+
+    const raw = sessionStorage.getItem('pending_order_receipt');
+    if (raw) {
+      sessionStorage.removeItem('pending_order_receipt');
+      try {
+        const payload = JSON.parse(raw);
+        if (payload?.cardholder?.email) {
+          fetch('/api/send-order-receipt', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }).catch((err) => console.warn('Failed to send receipt email after redirect:', err));
+        }
+      } catch {
+        // ignore malformed storage entry
+      }
+    }
   }, [clearCart]);
 
   return (

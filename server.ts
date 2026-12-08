@@ -62,7 +62,13 @@ async function startServer() {
     }
 
     if (req.path.startsWith('/api/') || req.path === '/api') {
-      if (req.path === '/api/send-email' || req.path === '/api/tappay/notify' || req.path === '/api/pay' || req.path === '/api/tappay/result') {
+      if (
+        req.path === '/api/send-email' ||
+        req.path === '/api/send-order-receipt' ||
+        req.path === '/api/tappay/notify' ||
+        req.path === '/api/pay' ||
+        req.path === '/api/tappay/result'
+      ) {
         return next();
       }
       return apiProxy(req, res, next);
@@ -71,7 +77,7 @@ async function startServer() {
   });
 
   // Middleware to parse JSON bodies for our own custom routes
-  app.use(express.json({ limit: '10mb' }));
+  app.use(express.json({ limit: '25mb' }));
 
   // API Route for sending email
   app.post("/api/send-email", async (req, res) => {
@@ -122,6 +128,171 @@ async function startServer() {
 
 
 
+  interface OrderEmailPayload {
+    orderId?: string | number;
+    amount: number;
+    cardholder: {
+      name: string;
+      email: string;
+      phone_number?: string;
+    };
+    orderDetails?: {
+      items?: any[];
+      shippingFee?: number;
+    };
+    receiptPdf?: string | null;
+  }
+
+  const PENDING_EMAIL_TTL = 60 * 60 * 1000; // 1 hour
+  const SENT_EMAIL_TTL = 24 * 60 * 60 * 1000; // 24 hours
+  const pendingOrderEmails = new Map<string, { payload: OrderEmailPayload; expiresAt: number }>();
+  const sentOrderEmails = new Map<string, number>();
+
+  const pruneEmailMaps = () => {
+    const now = Date.now();
+    for (const [k, v] of pendingOrderEmails.entries()) {
+      if (v.expiresAt <= now) pendingOrderEmails.delete(k);
+    }
+    for (const [k, exp] of sentOrderEmails.entries()) {
+      if (exp <= now) sentOrderEmails.delete(k);
+    }
+  };
+
+  async function sendOrderReceiptEmail(payload: OrderEmailPayload): Promise<{ sent: boolean; alreadySent?: boolean; error?: string }> {
+    pruneEmailMaps();
+    const orderKey = payload.orderId ? String(payload.orderId).trim() : '';
+    if (orderKey && sentOrderEmails.has(orderKey)) {
+      return { sent: true, alreadySent: true };
+    }
+
+    const resendKey = process.env.RESEND_API_KEY;
+    if (!resendKey) {
+      console.warn("RESEND_API_KEY is not set; skipping order receipt email.");
+      return { sent: false, error: "RESEND_API_KEY not configured" };
+    }
+
+    if (!payload.cardholder?.email) {
+      console.warn("Missing cardholder email; skipping order receipt email.");
+      return { sent: false, error: "Missing recipient email" };
+    }
+
+    try {
+      const resend = new Resend(resendKey);
+      const roundedTotal = Math.round(Number(payload.amount) || 0);
+      const roundedShipping = Math.round(Number(payload.orderDetails?.shippingFee) || 0);
+
+      const shippingFeeDisplay = roundedShipping > 0
+        ? `<p>運費：NT$ ${roundedShipping.toLocaleString('zh-TW')}</p>`
+        : '';
+
+      const orderIdDisplay = orderKey ? `<p>訂單編號：#${orderKey}</p>` : '';
+
+      const emailHtml = `
+        <h2>感謝您的訂購！這是您的 Mini Style Cards 訂單明細</h2>
+        <p>親愛的 ${payload.cardholder.name || '顧客'} 您好：</p>
+        <p>我們已收到您的付款（訂單處理中）。</p>
+        ${orderIdDisplay}
+        <br/>
+        <h3>訂單摘要：</h3>
+        <ul>
+          ${payload.orderDetails?.items?.map((item: any) => {
+            const itemSubtotal = Math.round((Number(item.price) || 0) * (Number(item.quantity) || 0));
+            return `
+            <li>${item.name} x ${item.quantity} - NT$ ${itemSubtotal.toLocaleString('zh-TW')}
+              ${item.eventDate ? `<br/><span style="color: #c98f6a">宴客 / 活動日期: ${item.eventDate}</span>` : ''}
+              ${item.customizations?.length > 0 ? `<ul>${item.customizations.map((c: any) => `<li>+ ${c.name}${c.desc && c.desc !== c.name && c.desc !== '數量未滿 100 份酌收基本上機費' ? ` - ${c.desc}` : ''} ${c.price > 0 ? '(+NT$ ' + Math.round(Number(c.price)).toLocaleString('zh-TW') + ')' : ''}</li>`).join('')}</ul>` : ''}
+            </li>
+          `;
+          }).join('') || ''}
+        </ul>
+        ${shippingFeeDisplay}
+        <p>總金額：NT$ ${roundedTotal.toLocaleString('zh-TW')}</p>
+        <p>這封郵件包含了您的訂單詳細內容與製作條款的 PDF 附檔，請查收。</p>
+        <br/>
+        <p style="color: #666; font-size: 0.9em; margin-bottom: 20px;">這封郵件是系統自動發出，請不要直接回覆。如有任何問題請隨時與我們聯繫：<br/>
+        info@ministylecards.com / 03-4687530</p>
+        <p>Mini Style Cards 團隊敬上</p>
+      `;
+
+      const attachments: Array<{ filename: string; content: Buffer; contentType: string }> = [];
+      if (payload.receiptPdf && typeof payload.receiptPdf === 'string') {
+        const cleanBase64 = payload.receiptPdf.includes(',')
+          ? payload.receiptPdf.split(',')[1]
+          : payload.receiptPdf;
+        const pdfBuffer = Buffer.from(cleanBase64, 'base64');
+        if (pdfBuffer.length > 0) {
+          attachments.push({
+            filename: orderKey ? `order-${orderKey}-receipt.pdf` : 'receipt.pdf',
+            content: pdfBuffer,
+            contentType: 'application/pdf',
+          });
+        }
+      }
+
+      const emailRes = await resend.emails.send({
+        from: "Mini Style Cards <info@ministylecards.com>",
+        to: [payload.cardholder.email, "info@ministylecards.com"],
+        subject: orderKey
+          ? `Mini Style Cards - 訂單 #${orderKey} 成功通知與明細`
+          : "Mini Style Cards - 訂單成功通知與明細",
+        html: emailHtml,
+        attachments,
+      });
+
+      if (emailRes.error) {
+        console.error("Resend API returned error:", emailRes.error);
+        return { sent: false, error: emailRes.error.message || "Resend error" };
+      }
+
+      if (orderKey) {
+        sentOrderEmails.set(orderKey, Date.now() + SENT_EMAIL_TTL);
+      }
+      console.log(`Order receipt email sent successfully to ${payload.cardholder.email} (PDF attached: ${attachments.length > 0})`);
+      return { sent: true };
+    } catch (emailErr: any) {
+      console.error("Failed to send order email:", emailErr);
+      return { sent: false, error: emailErr?.message || "Unknown email error" };
+    }
+  }
+
+  async function triggerPendingOrderEmail(orderId?: string, recTradeId?: string) {
+    const keys = [
+      orderId ? `order:${orderId.trim()}` : '',
+      recTradeId ? `trade:${recTradeId.trim()}` : '',
+    ].filter(Boolean);
+
+    for (const key of keys) {
+      const entry = pendingOrderEmails.get(key);
+      if (entry) {
+        pendingOrderEmails.delete(key);
+        if (entry.payload.orderId) {
+          pendingOrderEmails.delete(`order:${String(entry.payload.orderId).trim()}`);
+        }
+        await sendOrderReceiptEmail(entry.payload);
+        return;
+      }
+    }
+  }
+
+  // Fallback endpoint to send order receipt PDF email after payment / 3D Secure completion
+  app.post("/api/send-order-receipt", async (req, res) => {
+    const { orderId, amount, cardholder, orderDetails, receiptPdf } = req.body || {};
+    if (!cardholder?.email) {
+      return res.status(400).json({ success: false, error: "Missing cardholder email." });
+    }
+    const result = await sendOrderReceiptEmail({
+      orderId,
+      amount: Math.round(Number(amount) || 0),
+      cardholder,
+      orderDetails,
+      receiptPdf,
+    });
+    if (!result.sent) {
+      return res.status(500).json({ success: false, error: result.error });
+    }
+    return res.status(200).json({ success: true, alreadySent: Boolean(result.alreadySent) });
+  });
+
   // TapPay Notify Webhook
   app.post("/api/tappay/notify", (req, res) => {
     console.log("TapPay Notify Webhook Received:", req.body);
@@ -130,21 +301,29 @@ async function startServer() {
   });
 
   // TapPay Result Webhook (Frontend Redirect Override)
-  app.get("/api/tappay/result", (req, res) => {
+  app.get("/api/tappay/result", async (req, res) => {
     console.log("TapPay Result Webhook (GET) Received:", req.query);
-    const statusStr = req.query.status as string;
+    const statusStr = String(req.query.status ?? '');
+    const orderId = String(req.query.order_id ?? '');
+    const recTradeId = String(req.query.rec_trade_id ?? '');
     if (statusStr === '0') {
-      res.redirect("/order/success");
+      await triggerPendingOrderEmail(orderId, recTradeId);
+      const qs = orderId ? `?order_id=${encodeURIComponent(orderId)}` : '';
+      res.redirect(`/order/success${qs}`);
     } else {
       res.redirect("/checkout?payment_error=true");
     }
   });
 
-  app.post("/api/tappay/result", (req, res) => {
+  app.post("/api/tappay/result", async (req, res) => {
     console.log("TapPay Result Webhook (POST) Received:", req.body);
-    const statusStr = req.body.status !== undefined ? String(req.body.status) : undefined;
+    const statusStr = req.body.status !== undefined ? String(req.body.status) : String(req.query.status ?? '');
+    const orderId = String(req.body.order_id ?? req.query.order_id ?? '');
+    const recTradeId = String(req.body.rec_trade_id ?? req.query.rec_trade_id ?? '');
     if (statusStr === '0') {
-      res.redirect("/order/success");
+      await triggerPendingOrderEmail(orderId, recTradeId);
+      const qs = orderId ? `?order_id=${encodeURIComponent(orderId)}` : '';
+      res.redirect(`/order/success${qs}`);
     } else {
       res.redirect("/checkout?payment_error=true");
     }
@@ -154,6 +333,11 @@ async function startServer() {
   app.post("/api/pay", async (req, res) => {
     try {
       const { prime, amount, cardholder, orderId, orderDetails, receiptPdf } = req.body;
+      const roundedAmount = Math.round(Number(amount));
+
+      if (!Number.isFinite(roundedAmount) || roundedAmount <= 0) {
+        return res.status(400).json({ error: "Invalid payment amount." });
+      }
       
       const partnerKey = (process.env.TAPPAY_PARTNER_KEY || "partner_ZaOrjOXKW8tatPaQsx2LDH3HOEF1FKgWp1jLVBFBYElX6vbyz0EHOorY").trim();
       const merchantId = (process.env.TAPPAY_MERCHANT_ID || "ministyle_CTBC").trim();
@@ -186,7 +370,7 @@ async function startServer() {
           partner_key: partnerKey,
           merchant_id: merchantId,
           details: "Mini Style Cards Order",
-          amount: amount,
+          amount: roundedAmount,
           cardholder: cardholder,
           remember: false,
           result_url: {
@@ -206,74 +390,30 @@ async function startServer() {
         });
       }
 
-      // If 3D Secure is triggered, TapPay returns a payment_url
+      const emailPayload: OrderEmailPayload = {
+        orderId,
+        amount: roundedAmount,
+        cardholder,
+        orderDetails,
+        receiptPdf,
+      };
+
+      // If 3D Secure is triggered, TapPay returns a payment_url; store receipt so /api/tappay/result sends it once verified.
       if (data.payment_url) {
-         console.log("3D Secure required. Returning payment_url:", data.payment_url);
-         // We cannot easily send the email here because we are not sure if 3D auth will succeed.
+         console.log("3D Secure required. Caching pending receipt email and returning payment_url.");
+         pruneEmailMaps();
+         const expiresAt = Date.now() + PENDING_EMAIL_TTL;
+         if (orderId) {
+           pendingOrderEmails.set(`order:${String(orderId).trim()}`, { payload: emailPayload, expiresAt });
+         }
+         if (data.rec_trade_id) {
+           pendingOrderEmails.set(`trade:${String(data.rec_trade_id).trim()}`, { payload: emailPayload, expiresAt });
+         }
          return res.status(200).json({ success: true, payment_url: data.payment_url });
       }
 
-      const resendKey = process.env.RESEND_API_KEY;
-      if (resendKey) {
-        try {
-          const resend = new Resend(resendKey);
-          
-          let shippingFeeDisplay = '';
-          if (orderDetails?.shippingFee && orderDetails.shippingFee > 0) {
-             shippingFeeDisplay = `<p>運費：NT$ ${Number(orderDetails.shippingFee).toLocaleString('zh-TW')}</p>`;
-          }
-
-          const emailHtml = `
-            <h2>感謝您的訂購！這是您的 Mini Style Cards 訂單明細</h2>
-            <p>親愛的 ${cardholder.name} 您好：</p>
-            <p>我們已收到您的付款（訂單處理中）。</p>
-            <br/>
-            <h3>訂單摘要：</h3>
-            <ul>
-              ${orderDetails?.items?.map((item: any) => `
-                <li>${item.name} x ${item.quantity} - $${item.price * item.quantity}
-                  ${item.eventDate ? `<br/><span style="color: #c98f6a">宴客 / 活動日期: ${item.eventDate}</span>` : ''}
-                  ${item.customizations?.length > 0 ? `<ul>${item.customizations.map((c: any) => `<li>+ ${c.name}${c.desc && c.desc !== c.name && c.desc !== '數量未滿 100 份酌收基本上機費' ? ` - ${c.desc}` : ''} ${c.price > 0 ? '(+NT$ ' + c.price.toLocaleString('zh-TW') + ')' : ''}</li>`).join('')}</ul>` : ''}
-                </li>
-              `).join('')}
-            </ul>
-            ${shippingFeeDisplay}
-            <p>總金額：NT$ ${Number(amount).toLocaleString('zh-TW')}</p>
-            <p>這封郵件包含了您的訂單詳細內容與製作條款的 PDF 附檔，請查收。</p>
-            <br/>
-            <p style="color: #666; font-size: 0.9em; margin-bottom: 20px;">這封郵件是系統自動發出，請不要直接回覆。如有任何問題請隨時與我們聯繫：<br/>
-            info@ministylecards.com / 03-4687530</p>
-            <p>Mini Style Cards 團隊敬上</p>
-          `;
-
-          const attachments = receiptPdf ? [
-            {
-              filename: 'receipt.pdf',
-              content: receiptPdf, // base64 string
-              contentType: 'application/pdf',
-            }
-          ] : [];
-
-          const emailRes = await resend.emails.send({
-            from: "Mini Style Cards <info@ministylecards.com>",
-            to: [cardholder.email, "info@ministylecards.com"],
-            subject: "Mini Style Cards - 訂單成功通知與明細",
-            html: emailHtml,
-            attachments
-          });
-          
-          if (emailRes.error) {
-             console.error("Resend API returned error:", emailRes.error);
-          } else {
-             console.log("Email sent successfully to", cardholder.email);
-          }
-        } catch (emailErr) {
-          console.error("Failed to send order email:", emailErr);
-          // Don't fail the payment if email fails
-        }
-      }
-
-      res.status(200).json({ success: true, data });
+      const emailResult = await sendOrderReceiptEmail(emailPayload);
+      res.status(200).json({ success: true, emailSent: emailResult.sent, data });
     } catch (error) {
       console.error("Payment Error:", error);
       res.status(500).json({ error: "Server payment error." });

@@ -140,9 +140,38 @@ export function ProductDetailPage() {
       });
 
     // Fetch add-ons
+    const normalizeEnvelope = (name: string) => {
+      if (name === '酒釀紅') return '酒紅';
+      if (name === '胭脂紅') return '杜丹紅';
+      return name;
+    };
+
     fetch(`${API_BASE_URL}/api/addon_groups`).then(res => res.json())
       .then(data => {
-         setAddonGroups(data);
+         const normalized = Array.isArray(data)
+           ? data.map((group: any) => {
+               if (!Array.isArray(group.options)) return group;
+               const isEnvelopeGroup = group.display_group === '喜帖-信封區' || group.title === '信封選擇';
+               const isCardFoilGroup = typeof group.title === 'string' && (group.title.includes('喜帖卡片燙金') || group.title.includes('卡片燙金'));
+               return {
+                 ...group,
+                 options: group.options.map((opt: any) => {
+                   if (isEnvelopeGroup && typeof opt.name === 'string') {
+                     return { ...opt, name: normalizeEnvelope(opt.name) };
+                   }
+                   if (isCardFoilGroup && typeof opt.name === 'string' && opt.name.includes('雙面燙金')) {
+                     return {
+                       ...opt,
+                       name: opt.name.replace(/\[\+\$?25元?\]/g, '[+$30]'),
+                       price: 30
+                     };
+                   }
+                   return opt;
+                 })
+               };
+             })
+           : data;
+         setAddonGroups(normalized);
 /* defaults moved */
       })
       .catch(e => console.warn('Fetch error:', e.message));
@@ -234,12 +263,17 @@ export function ProductDetailPage() {
     const envGroup = addonGroups.find((g: any) => g.display_group === '喜帖-信封區' || g.title === '信封選擇');
     if (envGroup) {
         let finalEnvelopes = [];
+        const normalizeEnvelopeName = (name: string) => {
+          if (name === '酒釀紅') return '酒紅';
+          if (name === '胭脂紅') return '杜丹紅';
+          return name;
+        };
         if (Object.prototype.hasOwnProperty.call(productDefaults, envGroup.id.toString())) {
              const pEnvDefaults = productDefaults[envGroup.id.toString()];
              if (Array.isArray(pEnvDefaults) && pEnvDefaults.length > 0) {
-                 finalEnvelopes = pEnvDefaults;
+                 finalEnvelopes = pEnvDefaults.map((n: string) => typeof n === 'string' ? normalizeEnvelopeName(n) : n);
              } else if (typeof pEnvDefaults === 'string' && pEnvDefaults) {
-                 finalEnvelopes = [pEnvDefaults];
+                 finalEnvelopes = [normalizeEnvelopeName(pEnvDefaults)];
              }
         }
         
@@ -272,7 +306,7 @@ export function ProductDetailPage() {
       
       editItem.customizations.forEach(custom => {
           if (custom.name === '信封選擇') {
-              envelopes = custom.desc.split('、');
+              envelopes = custom.desc.split('、').map((n: string) => n === '酒釀紅' ? '酒紅' : (n === '胭脂紅' ? '杜丹紅' : n));
           } else {
              // Find matching group
              const groupMatch = addonGroups.find(g => custom.name.startsWith(g.title));
@@ -281,7 +315,8 @@ export function ProductDetailPage() {
                  newSelectedAddons[groupMatch.id] = true;
                } else {
                   // For selects we check desc, but it might have price appended or wax color
-                  const optionMatch = groupMatch.options.find((opt: any) => custom.desc.includes(opt.name));
+                  const normalizedDesc = custom.desc.replace(/\[\+\$?25元?\]/g, '[+$30]');
+                  const optionMatch = groupMatch.options.find((opt: any) => normalizedDesc.includes(opt.name));
                   if (optionMatch) {
                      newSelectedAddons[groupMatch.id] = optionMatch.name;
                      if (groupMatch.title === '封蠟章貼紙') {
@@ -459,12 +494,12 @@ export function ProductDetailPage() {
       else if (quantity >= 200) invitationDiscountRate = 0.9;
   }
 
-  const discountAmount = formatTotal * (1 - invitationDiscountRate);
-  const discountedFormatTotal = formatTotal - discountAmount;
-  const grandTotal = discountedFormatTotal + addonTotal + setupFee;
+  const discountedFormatTotal = Math.round(formatTotal * invitationDiscountRate);
+  const discountAmount = Math.round(formatTotal - discountedFormatTotal);
+  const grandTotal = Math.round(discountedFormatTotal + addonTotal + setupFee);
 
   const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('zh-TW').format(price);
+    return new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 }).format(Math.round(price));
   };
 
   const handleAddToCart = () => {

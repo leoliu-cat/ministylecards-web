@@ -119,7 +119,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (item.id === itemId) {
         return {
           ...item,
-          customizations: item.customizations.filter(c => c.id !== customId)
+          customizations: item.customizations.filter(c => {
+            if (c.id !== customId) return true;
+            return c.name === '基本上機費' || c.name.includes('上機費');
+          })
         };
       }
       return item;

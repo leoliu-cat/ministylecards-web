@@ -51,15 +51,37 @@ export function CheckoutPage() {
     const el = document.getElementById('receipt-pdf-content');
     const termsEl = document.getElementById('receipt-pdf-terms');
     if (!el || !termsEl) return null;
+
+    const sanitizeCloneStyles = (clonedDoc: Document) => {
+      // Remove Tailwind v4 stylesheets using oklch()/oklab()/color-mix() which crash html2canvas@1.4.1
+      clonedDoc.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
+        if (node.tagName === 'LINK') {
+          node.remove();
+        } else if (node.textContent && /(oklch|oklab|color-mix)\(/i.test(node.textContent)) {
+          node.remove();
+        }
+      });
+      const safeStyle = clonedDoc.createElement('style');
+      safeStyle.textContent = `
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { background: #ffffff; color: #111827; font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+      `;
+      clonedDoc.head.appendChild(safeStyle);
+    };
+
     try {
        const pdf = new jsPDF('p', 'mm', 'a4');
        const pdfWidth = pdf.internal.pageSize.getWidth();
        const pageHeight = pdf.internal.pageSize.getHeight();
-       let isFirstPage = true;
 
        // 1. Order details
-       const canvas = await html2canvas(el, { scale: 2, useCORS: true });
-       const imgData = canvas.toDataURL('image/jpeg', 1.0);
+       const canvas = await html2canvas(el, {
+         scale: 1.5,
+         useCORS: true,
+         backgroundColor: '#ffffff',
+         onclone: sanitizeCloneStyles,
+       });
+       const imgData = canvas.toDataURL('image/jpeg', 0.78);
        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
        
        let heightLeft = pdfHeight;
@@ -77,8 +99,13 @@ export function CheckoutPage() {
 
        // 2. Terms & conditions
        pdf.addPage();
-       const termsCanvas = await html2canvas(termsEl, { scale: 2, useCORS: true });
-       const termsImgData = termsCanvas.toDataURL('image/jpeg', 1.0);
+       const termsCanvas = await html2canvas(termsEl, {
+         scale: 1.5,
+         useCORS: true,
+         backgroundColor: '#ffffff',
+         onclone: sanitizeCloneStyles,
+       });
+       const termsImgData = termsCanvas.toDataURL('image/jpeg', 0.78);
        const termsPdfHeight = (termsCanvas.height * pdfWidth) / termsCanvas.width;
        
        let termsHeightLeft = termsPdfHeight;
@@ -95,7 +122,7 @@ export function CheckoutPage() {
        }
 
        const result = pdf.output('datauristring').split(',')[1];
-       return result;
+       return result || null;
     } catch(err: any) {
        console.error("PDF generation failed", err);
        return null;
@@ -195,16 +222,16 @@ export function CheckoutPage() {
      return <Navigate to="/cart" replace />;
   }
 
-  const productsSubtotal = cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-  const customizationsSubtotal = cartItems.reduce((sum, item) => {
+  const productsSubtotal = Math.round(cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0));
+  const customizationsSubtotal = Math.round(cartItems.reduce((sum, item) => {
     const itemCustomTotal = item.customizations.reduce((cSum, c) => cSum + c.price, 0);
     return sum + itemCustomTotal;
-  }, 0);
-  const shippingFee = cartItems.reduce((sum, item) => sum + (item.shippingFee !== undefined && item.shippingFee !== null ? item.shippingFee : 120), 0);
-  const totalPrice = productsSubtotal + customizationsSubtotal + shippingFee;
+  }, 0));
+  const shippingFee = Math.round(cartItems.reduce((sum, item) => sum + (item.shippingFee !== undefined && item.shippingFee !== null ? item.shippingFee : 120), 0));
+  const totalPrice = Math.round(productsSubtotal + customizationsSubtotal + shippingFee);
 
   const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 }).format(price);
+    return new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(price));
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -270,7 +297,7 @@ export function CheckoutPage() {
                 },
                 payment_method: 'tappay',
                 coupon_code: '',
-                total_amount: totalPrice,
+                total_amount: Math.round(totalPrice),
                 items: cartItems.map(i => {
                     const itemConfig: Record<string, any> = {};
                     if (i.image) itemConfig["image"] = i.image.startsWith('http') ? i.image : `https://admin.ministylecards.com${i.image}`;
@@ -287,7 +314,7 @@ export function CheckoutPage() {
                     return {
                         product_id: i.productId,
                         quantity: i.quantity,
-                        price: i.price,
+                        price: Math.round(i.price),
                         config: itemConfig
                     };
                 })
@@ -315,6 +342,21 @@ export function CheckoutPage() {
             console.error("Failed to generate PDF", pdfErr);
         }
 
+        const receiptPayload = {
+            orderId: orderData.orderId,
+            amount: Math.round(totalPrice),
+            cardholder: {
+               phone_number: formData.phone,
+               name: formData.name,
+               email: formData.email
+            },
+            receiptPdf: receiptPdfBase64,
+            orderDetails: {
+               items: cartItems,
+               shippingFee: Math.round(shippingFee)
+            }
+        };
+
         // 2. 呼叫後端 API 處理 TapPay 金流與訂單
         const payRes = await fetch(`${API_BASE_URL}/api/pay`, {
             method: 'POST',
@@ -324,18 +366,7 @@ export function CheckoutPage() {
             },
             body: JSON.stringify({
                 prime: prime,
-                orderId: orderData.orderId,
-                amount: totalPrice,
-                cardholder: {
-                   phone_number: formData.phone,
-                   name: formData.name,
-                   email: formData.email
-                },
-                receiptPdf: receiptPdfBase64,
-                orderDetails: {
-                   items: cartItems,
-                   shippingFee: shippingFee
-                }
+                ...receiptPayload
             })
         });
 
@@ -354,9 +385,27 @@ export function CheckoutPage() {
         }
 
         if (payData.payment_url) {
-            // 需要 3D 驗證
+            // 需要 3D 驗證：暫存收據資料供驗證成功導回後補寄（後端會依 orderId 去重）
+            try {
+              sessionStorage.setItem('pending_order_receipt', JSON.stringify(receiptPayload));
+            } catch {
+              try {
+                sessionStorage.setItem('pending_order_receipt', JSON.stringify({ ...receiptPayload, receiptPdf: null }));
+              } catch {
+                // ignore storage quota errors
+              }
+            }
             window.location.href = payData.payment_url;
             return;
+        }
+
+        // 若 /api/pay 由外部後端處理且未回傳 emailSent，補呼叫同源寄信 API 寄出訂單 PDF
+        if (!payData.emailSent) {
+            fetch('/api/send-order-receipt', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(receiptPayload)
+            }).catch((emailErr) => console.warn('Fallback receipt email failed:', emailErr));
         }
 
         setPaymentSuccess(true);
@@ -487,105 +536,116 @@ export function CheckoutPage() {
          </div>
       </div>
 
-      {/* Hidden Receipt Template for PDF Generation */}
+      {/* Hidden Receipt Template for PDF Generation (pure inline styles for html2canvas compatibility with Tailwind v4) */}
       <div style={{ position: 'absolute', top: '-9999px', left: '-9999px' }}>
-        <div 
-          id="receipt-pdf-content" 
-          className="p-12 relative w-[800px]"
-          style={{ fontFamily: "Inter, sans-serif", backgroundColor: "#ffffff", color: "#111827" }}
+        <div
+          id="receipt-pdf-content"
+          style={{
+            width: '800px',
+            padding: '48px',
+            position: 'relative',
+            fontFamily: '"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif',
+            backgroundColor: '#ffffff',
+            color: '#111827',
+            lineHeight: 1.6,
+          }}
         >
-          <div className="pb-8 mb-8 text-center" style={{ borderBottom: "1px solid #e5e7eb" }}>
-            <h1 className="text-3xl tracking-widest font-serif mb-2">Mini Style Cards</h1>
-            <h2 className="text-xl tracking-widest font-light" style={{ color: "#6b7280" }}>訂購明細與條款 (Order Receipt)</h2>
-        </div>
-        
-        <div className="mb-8 p-6 rounded-lg" style={{ backgroundColor: "#f9fafb" }}>
-           <div className="grid grid-cols-2 gap-8">
-             <div>
-               <h3 className="text-lg font-medium tracking-widest mb-4">訂購人資訊</h3>
-               <div className="grid gap-2 text-sm" style={{ color: "#374151" }}>
-                 <div><span style={{ color: "#6b7280" }}>姓名：</span>{formData.name}</div>
-                 <div><span style={{ color: "#6b7280" }}>手機號碼：</span>{formData.phone}</div>
-                 <div><span style={{ color: "#6b7280" }}>Email：</span>{formData.email}</div>
-                 <div><span style={{ color: "#6b7280" }}>地址：</span>{formData.address}</div>
-                 {formData.notes && <div><span style={{ color: "#6b7280" }}>備註：</span>{formData.notes}</div>}
-               </div>
-             </div>
-             <div>
-               <h3 className="text-lg font-medium tracking-widest mb-4">公司資訊</h3>
-               <div className="grid gap-2 text-sm" style={{ color: "#374151" }}>
-                 <div><span style={{ color: "#6b7280" }}>公司名稱：</span>樂卡科技有限公司</div>
-                 <div><span style={{ color: "#6b7280" }}>統一編號：</span>8 3 3 1 3 8 1 7</div>
-                 <div><span style={{ color: "#6b7280" }}>聯絡人：</span>L e o</div>
-                 <div><span style={{ color: "#6b7280" }}>電話：</span>0 3 - 4 6 8 7 5 3 0</div>
-                 <div><span style={{ color: "#6b7280" }}>Email：</span>info@ministylecards.com</div>
-                 <div><span style={{ color: "#6b7280" }}>訂單日期：</span>2026-05-28</div>
-               </div>
-             </div>
-           </div>
-        </div>
+          <div style={{ paddingBottom: '28px', marginBottom: '28px', textAlign: 'center', borderBottom: '1px solid #e5e7eb' }}>
+            <h1 style={{ fontSize: '28px', letterSpacing: '0.1em', fontFamily: 'Georgia, serif', marginBottom: '8px', color: '#111827' }}>Mini Style Cards</h1>
+            <h2 style={{ fontSize: '18px', letterSpacing: '0.08em', fontWeight: 300, color: '#6b7280' }}>訂購明細與條款 (Order Receipt)</h2>
+          </div>
 
-        <div className="mb-12">
-            <h3 className="text-lg font-medium tracking-widest mb-4 pb-2" style={{ borderBottom: "1px solid #e5e7eb" }}>購買內容</h3>
-            <div className="space-y-6">
-                {cartItems.map(item => (
-                    <div key={item.id} className="flex flex-col pb-4" style={{ borderBottom: "1px solid #f3f4f6" }}>
-                        <div className="flex justify-between items-center mb-2">
-                           <span className="font-medium text-base">{item.name}</span>
-                           <span>{formatPrice(item.price * item.quantity)}</span>
+          <div style={{ marginBottom: '32px', padding: '24px', borderRadius: '8px', backgroundColor: '#f9fafb' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '32px' }}>
+              <div style={{ flex: 1 }}>
+                <h3 style={{ fontSize: '16px', fontWeight: 600, letterSpacing: '0.08em', marginBottom: '14px', color: '#111827' }}>訂購人資訊</h3>
+                <div style={{ fontSize: '13px', color: '#374151', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div><span style={{ color: '#6b7280' }}>姓名：</span>{formData.name}</div>
+                  <div><span style={{ color: '#6b7280' }}>手機號碼：</span>{formData.phone}</div>
+                  <div><span style={{ color: '#6b7280' }}>Email：</span>{formData.email}</div>
+                  <div><span style={{ color: '#6b7280' }}>地址：</span>{formData.address}</div>
+                  {formData.notes && <div><span style={{ color: '#6b7280' }}>備註：</span>{formData.notes}</div>}
+                </div>
+              </div>
+              <div style={{ flex: 1 }}>
+                <h3 style={{ fontSize: '16px', fontWeight: 600, letterSpacing: '0.08em', marginBottom: '14px', color: '#111827' }}>公司資訊</h3>
+                <div style={{ fontSize: '13px', color: '#374151', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div><span style={{ color: '#6b7280' }}>公司名稱：</span>樂卡科技有限公司</div>
+                  <div><span style={{ color: '#6b7280' }}>統一編號：</span>83313817</div>
+                  <div><span style={{ color: '#6b7280' }}>聯絡人：</span>Leo</div>
+                  <div><span style={{ color: '#6b7280' }}>電話：</span>03-4687530</div>
+                  <div><span style={{ color: '#6b7280' }}>Email：</span>info@ministylecards.com</div>
+                  <div><span style={{ color: '#6b7280' }}>訂單日期：</span>{new Date().toISOString().split('T')[0]}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ marginBottom: '32px' }}>
+            <h3 style={{ fontSize: '16px', fontWeight: 600, letterSpacing: '0.08em', marginBottom: '16px', paddingBottom: '8px', borderBottom: '1px solid #e5e7eb', color: '#111827' }}>購買內容</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              {cartItems.map(item => (
+                <div key={item.id} style={{ display: 'flex', flexDirection: 'column', paddingBottom: '16px', borderBottom: '1px solid #f3f4f6' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <span style={{ fontWeight: 600, fontSize: '15px', color: '#111827' }}>{item.name}</span>
+                    <span style={{ fontWeight: 500, fontSize: '15px', color: '#111827' }}>{formatPrice(item.price * item.quantity)}</span>
+                  </div>
+                  <div style={{ fontSize: '13px', marginBottom: '4px', color: '#6b7280' }}>數量: {item.baseQuantity} × {item.quantity}</div>
+                  {item.eventDate && <div style={{ fontSize: '13px', marginBottom: '6px', color: '#c98f6a' }}>宴客 / 活動日期: {item.eventDate}</div>}
+                  {item.customizations && item.customizations.length > 0 && (
+                    <div style={{ paddingLeft: '14px', borderLeft: '2px solid #e6cdb9', marginTop: '4px' }}>
+                      {item.customizations.map((custom: any, customIdx: number) => (
+                        <div key={`${custom.id || custom.name}-${customIdx}`} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', margin: '4px 0', color: '#6b7280' }}>
+                          <span>+ {custom.name}{custom.desc && custom.desc !== custom.name && custom.desc !== '數量未滿 100 份酌收基本上機費' ? ` - ${custom.desc}` : ''}</span>
+                          <span>{custom.price > 0 ? `+${formatPrice(custom.price)}` : '免費'}</span>
                         </div>
-                        <div className="text-sm mb-2" style={{ color: "#6b7280" }}>數量: {item.baseQuantity} × {item.quantity}</div>
-                        {item.eventDate && <div className="text-sm mb-2" style={{ color: "#c98f6a" }}>宴客 / 活動日期: {item.eventDate}</div>}
-                        {item.customizations && item.customizations.length > 0 && (
-                           <div className="pl-4 border-l-2" style={{ borderColor: 'rgba(201, 143, 106, 0.3)' }}>
-                              {item.customizations.map((custom: any, customIdx: number) => (
-                                 <div key={`${custom.id || custom.name}-${customIdx}`} className="flex justify-between text-sm my-1" style={{ color: "#6b7280" }}>
-                                    <span>+ {custom.name}{custom.desc && custom.desc !== custom.name && custom.desc !== '數量未滿 100 份酌收基本上機費' ? ` - ${custom.desc}` : ''}</span>
-                                    <span>{custom.price > 0 ? `+${formatPrice(custom.price)}` : '免費'}</span>
-                                 </div>
-                              ))}
-                           </div>
-                        )}
+                      ))}
                     </div>
-                ))}
+                  )}
+                </div>
+              ))}
             </div>
-            
-            <div className="mt-8 flex flex-col items-end gap-2 text-sm" style={{ color: "#4b5563" }}>
-                <div className="flex justify-between w-64"><span>小計：</span><span>{formatPrice(productsSubtotal)}</span></div>
-                <div className="flex justify-between w-64"><span>加購內容：</span><span>{formatPrice(customizationsSubtotal)}</span></div>
-                <div className="flex justify-between w-64 pb-4" style={{ borderBottom: "1px solid #e5e7eb" }}><span>運費：</span><span>{formatPrice(shippingFee)}</span></div>
-                <div className="flex justify-between w-64 text-lg font-medium pt-2" style={{ color: "#111827" }}><span>總金額：</span><span>{formatPrice(totalPrice)}</span></div>
-            </div>
-        </div>
-      </div>
 
-      <div style={{ position: 'absolute', top: '-9999px', left: '-9999px' }}>
-        <div 
-          id="receipt-pdf-terms" 
-          className="p-12 relative w-[800px]"
-          style={{ fontFamily: "Inter, sans-serif", backgroundColor: "#ffffff", color: "#111827" }}
-        >
-            <h4 className="font-medium mb-3 text-sm tracking-widest" style={{ color: "#111827", fontSize: '1.25rem', marginBottom: '1.5rem' }}>注意事項：</h4>
-            <div className="space-y-4" style={{ fontSize: '0.95rem', lineHeight: '1.8' }}>
-                 <p>＊各電腦螢幕會有色彩差異，請勿以電腦螢幕作為信封或圖稿顏色之對色基準，若對顏色有嚴格要求者，請勿下訂。</p>
-                 <p>＊設計、插畫修改僅限3次。</p>
-                 <p>＊不論信封或是卡片正反面會依圖案狀況有不同程度之燙金壓力痕跡或是些許斑駁掉箔等正常現象，在非影響閱讀之情況下，資訊呈現些微斑駁掉箔等狀況，不屬於瑕疵將不提供退換貨服務。</p>
-                 <p>＊信封、卡片燙金皆為傳統手工對位，會有3-5mm合理尺寸誤差偏移，若自備檔案有特殊要求者，請標記尺寸，未標記尺寸者將不得以此誤差作為退換貨理由。</p>
-                 <p>＊信封或是卡片等紙製品成品尺寸，皆會有3-5 mm合理尺寸誤差，請知悉。</p>
-                 <p>＊收到匯款後執行設計，插畫完稿時間需依諮詢時插畫師之檔期為主，婚卡設計皆以收到完整資料（婚宴資訊、照片繪製完成圖）開始計算10-14個工作天進行排版，確認圖稿後製作需2-3週，若有特殊交件日期要求請提前告知。</p>
-                 <p>＊非活動贈送雙人插畫繪製提供300dpi高解析PNG檔案供留底紀念使用。</p>
-                 <p>＊活動贈送雙人插畫繪製一律不提供插畫檔案、可另行加購或公開分享獲得。</p>
-                 <p>＊一律不提供任何設計原始檔案, 確認印刷後僅提供確認搞jpg圖片檔(僅適合通訊軟體使用)當作電子喜帖使用。</p>
-                 <p>＊商品完成後寄出不另行通知, 請留意快遞公司簡訊或電話通知。</p>
-                 <p>＊完成插畫繪製，未設計婚卡前若退訂，須另支付插畫費用；若已完成婚卡設計者，未印刷前退訂，須支付訂單金額50%。</p>
-                 <p>＊其他項目若已提供設計圖檔後退訂，皆僅退50％費用並且不以任何形式提供檔案。</p>
-                 <p>＊開立電子發票寄至提供的Email地址, 若需要開立統編請成立訂單的2個工作日內要主動提供。</p>
-                 <p>＊透過 Ministylecards 購買的所有商品設計，我們保留分享和展示的權利。</p>
-                 <p>＊如果您希望保留設計的隱私，請提前告知，我們將尊重您的需求並不公開分享。</p>
+            <div style={{ marginTop: '28px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px', fontSize: '14px', color: '#4b5563' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', width: '260px' }}><span>小計：</span><span>{formatPrice(productsSubtotal)}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', width: '260px' }}><span>加購內容：</span><span>{formatPrice(customizationsSubtotal)}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', width: '260px', paddingBottom: '12px', borderBottom: '1px solid #e5e7eb' }}><span>運費：</span><span>{formatPrice(shippingFee)}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', width: '260px', fontSize: '18px', fontWeight: 600, paddingTop: '8px', color: '#111827' }}><span>總金額：</span><span>{formatPrice(totalPrice)}</span></div>
             </div>
+          </div>
+        </div>
+
+        <div
+          id="receipt-pdf-terms"
+          style={{
+            width: '800px',
+            padding: '48px',
+            position: 'relative',
+            fontFamily: '"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif',
+            backgroundColor: '#ffffff',
+            color: '#111827',
+          }}
+        >
+          <h4 style={{ fontWeight: 600, letterSpacing: '0.08em', color: '#111827', fontSize: '20px', marginBottom: '24px' }}>注意事項：</h4>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '14px', lineHeight: 1.8, color: '#374151' }}>
+            <p>＊各電腦螢幕會有色彩差異，請勿以電腦螢幕作為信封或圖稿顏色之對色基準，若對顏色有嚴格要求者，請勿下訂。</p>
+            <p>＊設計、插畫修改僅限3次。</p>
+            <p>＊不論信封或是卡片正反面會依圖案狀況有不同程度之燙金壓力痕跡或是些許斑駁掉箔等正常現象，在非影響閱讀之情況下，資訊呈現些微斑駁掉箔等狀況，不屬於瑕疵將不提供退換貨服務。</p>
+            <p>＊信封、卡片燙金皆為傳統手工對位，會有3-5mm合理尺寸誤差偏移，若自備檔案有特殊要求者，請標記尺寸，未標記尺寸者將不得以此誤差作為退換貨理由。</p>
+            <p>＊信封或是卡片等紙製品成品尺寸，皆會有3-5 mm合理尺寸誤差，請知悉。</p>
+            <p>＊收到匯款後執行設計，插畫完稿時間需依諮詢時插畫師之檔期為主，婚卡設計皆以收到完整資料（婚宴資訊、照片繪製完成圖）開始計算10-14個工作天進行排版，確認圖稿後製作需2-3週，若有特殊交件日期要求請提前告知。</p>
+            <p>＊非活動贈送雙人插畫繪製提供300dpi高解析PNG檔案供留底紀念使用。</p>
+            <p>＊活動贈送雙人插畫繪製一律不提供插畫檔案、可另行加購或公開分享獲得。</p>
+            <p>＊一律不提供任何設計原始檔案, 確認印刷後僅提供確認搞jpg圖片檔(僅適合通訊軟體使用)當作電子喜帖使用。</p>
+            <p>＊商品完成後寄出不另行通知, 請留意快遞公司簡訊或電話通知。</p>
+            <p>＊完成插畫繪製，未設計婚卡前若退訂，須另支付插畫費用；若已完成婚卡設計者，未印刷前退訂，須支付訂單金額50%。</p>
+            <p>＊其他項目若已提供設計圖檔後退訂，皆僅退50％費用並且不以任何形式提供檔案。</p>
+            <p>＊開立電子發票寄至提供的Email地址, 若需要開立統編請成立訂單的2個工作日內要主動提供。</p>
+            <p>＊透過 Ministylecards 購買的所有商品設計，我們保留分享和展示的權利。</p>
+            <p>＊如果您希望保留設計的隱私，請提前告知，我們將尊重您的需求並不公開分享。</p>
+          </div>
         </div>
       </div>
-     </div>
     </div>
   );
 }
