@@ -46,7 +46,6 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { CartProvider } from './components/CartContext';
 import { AuthProvider } from './components/AuthContext';
 import { FavoritesProvider } from './components/FavoritesContext';
-import { SEO } from './components/SEO';
 import { useParams } from 'react-router-dom';
 
 const ProductDetailRoute = () => {
@@ -57,7 +56,6 @@ const ProductDetailRoute = () => {
 export default function App() {
   return (
     <AuthProvider>
-      <SEO />
       <FavoritesProvider>
         <CartProvider>
           <BrowserRouter>

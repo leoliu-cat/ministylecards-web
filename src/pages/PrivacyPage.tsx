@@ -1,5 +1,6 @@
 import React from 'react';
 import Markdown from 'react-markdown';
+import { SEO } from '../components/SEO';
 
 const privacyMarkdown = `
 # 隱私權政策
@@ -51,15 +52,23 @@ const privacyMarkdown = `
 
 export function PrivacyPage() {
   return (
-    <div className="pt-32 pb-24 px-4 md:px-12 max-w-4xl mx-auto">
-      <div className="mb-12">
-        <h1 className="text-3xl font-medium tracking-wider mb-2">隱私權政策</h1>
-        <p className="text-gray-500 font-serif italic">Privacy Policy</p>
-      </div>
+    <>
+      <SEO
+        title="隱私權政策 Privacy Policy | MiniStyleCards"
+        description="MiniStyleCards 個人資料蒐集、保護與使用隱私權政策說明。"
+        url="https://www.ministylecards.com/privacy"
+        canonicalUrl="https://www.ministylecards.com/privacy"
+      />
+      <div className="pt-32 pb-24 px-4 md:px-12 max-w-4xl mx-auto">
+        <div className="mb-12">
+          <h1 className="text-3xl font-medium tracking-wider mb-2">隱私權政策</h1>
+          <p className="text-gray-500 font-serif italic">Privacy Policy</p>
+        </div>
 
-      <div className="prose prose-sm md:prose-base prose-headings:font-normal prose-headings:tracking-widest prose-h1:hidden prose-h2:text-xl prose-h2:mt-12 prose-h2:mb-6 prose-h2:pb-3 prose-h2:border-b prose-h2:border-gray-200 prose-p:text-gray-600 prose-p:leading-relaxed prose-li:text-gray-600 prose-strong:font-medium prose-strong:text-gray-900 max-w-none">
-        <Markdown>{privacyMarkdown}</Markdown>
+        <div className="prose prose-sm md:prose-base prose-headings:font-normal prose-headings:tracking-widest prose-h1:hidden prose-h2:text-xl prose-h2:mt-12 prose-h2:mb-6 prose-h2:pb-3 prose-h2:border-b prose-h2:border-gray-200 prose-p:text-gray-600 prose-p:leading-relaxed prose-li:text-gray-600 prose-strong:font-medium prose-strong:text-gray-900 max-w-none">
+          <Markdown>{privacyMarkdown}</Markdown>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

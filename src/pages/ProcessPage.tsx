@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronDown, ShoppingBag, CreditCard, MessageCircle, PenTool, Package, Truck, Instagram } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { SEO } from '../components/SEO';
 
 const styles = [
   { title: '極簡字母設計款', price: 'NT$ 125', image: 'https://cdn.ministylecards.com/process/minimal-typography-wedding-invitation.jpg', alt: '極簡字母排版婚禮喜帖與現代美式設計｜MINIStyleCards' },
@@ -33,7 +34,14 @@ const accessories = [
 
 export function ProcessPage() {
   return (
-    <div className="pt-28 pb-24 max-w-5xl mx-auto px-4 md:px-8">
+    <>
+      <SEO
+        title="訂製流程與印刷材質 | MiniStyleCards"
+        description="了解 MiniStyleCards 客製喜帖的訂製流程、套餐包含項目、紙材規格、信封燙金與插畫檔期說明。"
+        url="https://www.ministylecards.com/process"
+        canonicalUrl="https://www.ministylecards.com/process"
+      />
+      <div className="pt-28 pb-24 max-w-5xl mx-auto px-4 md:px-8">
       
       {/* 01 */}
       <section className="text-center mb-20 space-y-4 pt-10">
@@ -209,6 +217,7 @@ export function ProcessPage() {
         </div>
       </section>
 
-    </div>
+      </div>
+    </>
   );
 }

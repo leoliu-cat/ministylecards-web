@@ -1,8 +1,9 @@
 import { API_BASE_URL } from '../config';
 import React, { useState, useEffect } from 'react';
-import { useParams, Navigate, Link } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { CategoryLayout, Product } from '../components/CategoryLayout';
 import { SEO } from '../components/SEO';
+import { NotFoundPage } from './NotFoundPage';
 
 export function CollectionDetailPage() {
   const { collectionId } = useParams();
@@ -107,20 +108,18 @@ export function CollectionDetailPage() {
   }
 
   if (!collection) {
-    return (
-      <div className="pt-32 pb-20 text-center">
-        <h1 className="text-2xl mb-4">系列不存在</h1>
-        <p className="text-gray-500 mb-8">您尋找的系列可能已經被移除。</p>
-        <Link to="/collections" className="text-[#c98f6a] hover:underline">返回所有系列</Link>
-      </div>
-    );
+    return <NotFoundPage />;
   }
+
+  const canonicalUrl = `https://www.ministylecards.com/collections/${collection.slug || collection.id}`;
 
   return (
     <>
       <SEO 
         title={`${collection.title} | ${macroCategory.name}`}
         description={collection.description || `${collection.title} 的所有商品`}
+        url={canonicalUrl}
+        canonicalUrl={canonicalUrl}
         image={collection.cover_image ? `https://admin.ministylecards.com${collection.cover_image}` : undefined}
       />
       <CategoryLayout 

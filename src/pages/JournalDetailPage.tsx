@@ -2,6 +2,7 @@ import { API_BASE_URL } from '../config';
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { SEO } from '../components/SEO';
+import { NotFoundPage } from './NotFoundPage';
 import { ArrowLeft, Calendar } from 'lucide-react';
 import Markdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
@@ -12,11 +13,13 @@ export function JournalDetailPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setLoading(true);
+    setArticle(null);
     // Fetch article by slug or ID
     fetch(`${API_BASE_URL}/api/posts/${journalId}`)
-      .then(res => res.json())
+      .then(res => (res.ok ? res.json() : { error: 'Post not found' }))
       .then(data => {
-        if (!data.error) {
+        if (data && !data.error) {
           setArticle(data);
         }
         setLoading(false);
@@ -36,26 +39,21 @@ export function JournalDetailPage() {
   }
 
   if (!article) {
-    return (
-      <div className="pt-32 pb-20 text-center">
-        <h1 className="text-2xl font-medium mb-4">文章不存在</h1>
-        <p className="text-gray-500 mb-8">您尋找的文章可能已經被移除。</p>
-        <Link to="/journal" className="inline-flex items-center text-[#c98f6a] hover:underline">
-          <ArrowLeft size={16} className="mr-2" /> 返回文章列表
-        </Link>
-      </div>
-    );
+    return <NotFoundPage />;
   }
 
   const date = article.published_at 
     ? new Date(article.published_at).toLocaleDateString('zh-TW', { year: 'numeric', month: 'long', day: 'numeric' })
     : '';
+  const canonicalUrl = `https://www.ministylecards.com/journal/${article.slug || article.id}`;
 
   return (
     <>
       <SEO 
         title={`${article.title} - MINI Style Cards`}
         description={article.excerpt || `${article.title} 的文章內容`}
+        url={canonicalUrl}
+        canonicalUrl={canonicalUrl}
         image={article.feature_image ? `https://admin.ministylecards.com${article.feature_image}` : undefined}
       />
       

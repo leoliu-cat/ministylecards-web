@@ -9,6 +9,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useCart } from '../components/CartContext';
 import { useFavorites } from '../components/FavoritesContext';
 import { SEO } from '../components/SEO';
+import { NotFoundPage } from './NotFoundPage';
 import Markdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import { ImageMagnifier } from '../components/ImageMagnifier';
@@ -66,6 +67,7 @@ export function ProductDetailPage() {
   const isWeddingInvitation = category.includes('喜帖');
   const isMarriageCertificate = category.includes('書約');
   const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [addonGroups, setAddonGroups] = useState<any[]>([]);
@@ -79,19 +81,26 @@ export function ProductDetailPage() {
 
   React.useEffect(() => {
     setLoading(true);
+    setNotFound(false);
     
     Promise.all([
       fetch(`${API_BASE_URL}/api/products?limit=1000`).then(r => r.json()),
       fetch(`${API_BASE_URL}/api/collections?limit=1000`).then(r => r.json())
     ])
-      .then(([productsData, collectionsData]) => {
+      .then(([productsResponse, collectionsData]) => {
+        const productsData = Array.isArray(productsResponse) ? productsResponse : productsResponse?.docs || [];
         const foundParam = productsData.find((p: any) => {
           const s1 = p.slug ? p.slug.toString().split('/').pop() : '';
           const s2 = productId ? productId.split('/').pop() : '';
           if (s1 && s2 && s1 === s2) return true;
           return p.id == productId;
         });
-        const found = foundParam || (initialProductData.id && initialProductData.id !== productId ? productsData.find((p: any) => p.id == initialProductData.id) : productsData[0]) || productsData[0];
+        const found = foundParam || (location.state?.product?.id ? productsData.find((p: any) => p.id == location.state.product.id) : null);
+        if (!found) {
+          setNotFound(true);
+          setLoading(false);
+          return;
+        }
         if (found) {
             let mergedImages = found.images ? found.images.map((img: string) => `https://admin.ministylecards.com${img}`) : [];
             // If category is "插畫繪製" (5), merge images from all products in the same collection (unless it's the generic collection #4)
@@ -136,6 +145,9 @@ export function ProductDetailPage() {
       })
       .catch(error => {
         console.warn('Could not fetch product data:', error.message);
+        if (!location.state?.product) {
+          setNotFound(true);
+        }
         setLoading(false);
       });
 
@@ -630,6 +642,9 @@ export function ProductDetailPage() {
     }
   }
 
+  const canonicalProductSlug = (productData.slug ? String(productData.slug).split('/').pop() : '') || productData.id;
+  const productCanonicalUrl = `https://www.ministylecards.com/product/${canonicalProductSlug}`;
+
   const productJsonLd = {
     "@context": "https://schema.org/",
     "@type": "Product",
@@ -638,7 +653,7 @@ export function ProductDetailPage() {
     "description": productData.description || `${productData.title} 客製化設計`,
     "offers": {
       "@type": "Offer",
-      "url": `https://ministylecards.com/product/${productData.id}`,
+      "url": productCanonicalUrl,
       "priceCurrency": "TWD",
       "price": baseUnitPrice,
       "availability": "https://schema.org/InStock",
@@ -657,12 +672,17 @@ export function ProductDetailPage() {
     );
   }
 
+  if (notFound) {
+    return <NotFoundPage />;
+  }
+
   return (
     <>
       <SEO 
         title={productData.seo_title || `${productData.title} | Mini Style Cards`}
         description={productData.seo_description || productData.description || `Mini Style Cards ${productData.title}，打造最完美的客製化婚禮設計。`}
-        url={`https://ministylecards.com/product/${productData.id}`}
+        url={productCanonicalUrl}
+        canonicalUrl={productCanonicalUrl}
         image={productData.image}
         jsonLd={productJsonLd}
       />

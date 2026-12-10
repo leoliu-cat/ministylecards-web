@@ -91,10 +91,10 @@ export function JournalPage() {
   return (
     <>
       <SEO 
-        title="婚禮日誌 Journal | Mini Style Cards"
-        description="Mini Style Cards 婚禮日誌分享最新的喜帖設計、婚禮趨勢與實用的籌備建議，陪伴你打造專屬的美好日子。"
-        url="https://ministylecards.com/journal"
-        canonicalUrl="https://ministylecards.com/journal"
+        title="婚禮日誌 Journal | MiniStyleCards"
+        description="MiniStyleCards 婚禮日誌分享最新的喜帖設計、婚禮趨勢與實用的籌備建議，陪伴你打造專屬的美好日子。"
+        url="https://www.ministylecards.com/journal"
+        canonicalUrl="https://www.ministylecards.com/journal"
       />
       <div className="pt-24 pb-24 px-4 md:px-12 max-w-[1400px] mx-auto">
       <div className="flex flex-col lg:flex-row gap-12 lg:gap-16">

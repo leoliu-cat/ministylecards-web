@@ -21,10 +21,10 @@ export function AboutPage() {
   return (
     <>
       <SEO 
-        title="關於我們 About Us | Mini Style Cards"
-        description="從客製化喜帖到婚禮網站，Mini Style Cards 為現代愛情設計專屬的紀念品，創造讓賓客想永遠珍藏的細節。"
-        url="https://ministylecards.com/about"
-        canonicalUrl="https://ministylecards.com/about"
+        title="關於我們 About Us | MiniStyleCards"
+        description="從客製化喜帖到婚禮網站，MiniStyleCards 為現代愛情設計專屬的紀念品，創造讓賓客想永遠珍藏的細節。"
+        url="https://www.ministylecards.com/about"
+        canonicalUrl="https://www.ministylecards.com/about"
       />
       <div className="pt-[72px]">
         {/* Hero Section */}

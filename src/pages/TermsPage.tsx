@@ -1,5 +1,6 @@
 import React from 'react';
 import Markdown from 'react-markdown';
+import { SEO } from '../components/SEO';
 
 const termsMarkdown = `
 # Terms of Service
@@ -95,15 +96,23 @@ MiniStyleCards 目前主要材質有300um象牙卡 / 420um頂級象牙卡 / 500u
 
 export function TermsPage() {
   return (
-    <div className="pt-32 pb-24 px-4 md:px-12 max-w-4xl mx-auto">
-      <div className="mb-12">
-        <h1 className="text-3xl font-medium tracking-wider mb-2">服務條款</h1>
-        <p className="text-gray-500 font-serif italic">Terms of Service</p>
-      </div>
+    <>
+      <SEO
+        title="服務條款 Terms of Service | MiniStyleCards"
+        description="MiniStyleCards 商品販售政策、設計校稿、印刷確稿與出貨配送服務條款說明。"
+        url="https://www.ministylecards.com/terms"
+        canonicalUrl="https://www.ministylecards.com/terms"
+      />
+      <div className="pt-32 pb-24 px-4 md:px-12 max-w-4xl mx-auto">
+        <div className="mb-12">
+          <h1 className="text-3xl font-medium tracking-wider mb-2">服務條款</h1>
+          <p className="text-gray-500 font-serif italic">Terms of Service</p>
+        </div>
 
-      <div className="prose prose-sm md:prose-base prose-headings:font-normal prose-headings:tracking-widest prose-h1:hidden prose-h2:text-xl prose-h2:mt-12 prose-h2:mb-6 prose-h2:pb-3 prose-h2:border-b prose-h2:border-gray-200 prose-p:text-gray-600 prose-p:leading-relaxed prose-li:text-gray-600 prose-strong:font-medium prose-strong:text-gray-900 max-w-none">
-        <Markdown>{termsMarkdown}</Markdown>
+        <div className="prose prose-sm md:prose-base prose-headings:font-normal prose-headings:tracking-widest prose-h1:hidden prose-h2:text-xl prose-h2:mt-12 prose-h2:mb-6 prose-h2:pb-3 prose-h2:border-b prose-h2:border-gray-200 prose-p:text-gray-600 prose-p:leading-relaxed prose-li:text-gray-600 prose-strong:font-medium prose-strong:text-gray-900 max-w-none">
+          <Markdown>{termsMarkdown}</Markdown>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

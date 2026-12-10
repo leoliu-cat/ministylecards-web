@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useCart } from '../components/CartContext';
 import { useAuth } from '../components/AuthContext';
 import { useNavigate, Navigate } from 'react-router-dom';
+import { SEO } from '../components/SEO';
 
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
@@ -211,7 +212,12 @@ export function CheckoutPage() {
   }, []);
 
   if (loading) {
-     return <div className="min-h-screen pt-32 pb-20 text-center">Loading...</div>;
+     return (
+       <>
+         <SEO noIndex title="結帳 | MiniStyleCards" description="MiniStyleCards 結帳付款頁面。" />
+         <div className="min-h-screen pt-32 pb-20 text-center">Loading...</div>
+       </>
+     );
   }
 
   if (!user) {
@@ -420,7 +426,9 @@ export function CheckoutPage() {
   };
 
   return (
-    <div className="pt-24 pb-24 px-4 md:px-12 max-w-6xl mx-auto bg-[#faf8f5] min-h-screen">
+    <>
+      <SEO noIndex title="結帳 | MiniStyleCards" description="MiniStyleCards 結帳付款頁面。" />
+      <div className="pt-24 pb-24 px-4 md:px-12 max-w-6xl mx-auto bg-[#faf8f5] min-h-screen">
       <div className="mb-8 text-center md:text-left">
         <h1 className="text-3xl font-serif mb-3 text-gray-900">Checkout</h1>
         <h2 className="text-lg font-medium tracking-wide mb-4">結帳填寫資料</h2>
@@ -647,5 +655,6 @@ export function CheckoutPage() {
         </div>
       </div>
     </div>
+    </>
   );
 }

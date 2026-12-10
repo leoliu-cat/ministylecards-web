@@ -1,6 +1,19 @@
 import React from 'react';
 import { Helmet } from 'react-helmet-async';
 
+const CANONICAL_ORIGIN = 'https://www.ministylecards.com';
+
+function normalizeCanonicalUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl, CANONICAL_ORIGIN);
+    const pathname = parsed.pathname === '/' ? '/' : parsed.pathname.replace(/\/+$/, '');
+    return `${CANONICAL_ORIGIN}${pathname}`;
+  } catch {
+    const cleanPath = rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`;
+    return `${CANONICAL_ORIGIN}${cleanPath === '/' ? '/' : cleanPath.replace(/\/+$/, '')}`;
+  }
+}
+
 interface SEOProps {
   title?: string;
   description?: string;
@@ -8,25 +21,28 @@ interface SEOProps {
   image?: string;
   url?: string;
   canonicalUrl?: string;
+  noIndex?: boolean;
   jsonLd?: Record<string, any>;
 }
 
 export function SEO({
-  title = "Mini Style Cards | 打造專屬妳的婚禮時刻",
-  description = "Mini Style Cards 提供高質感的客製化喜帖、婚禮邀請卡與謝卡。快速設計與印刷，讓每一個珍貴時刻完美呈現。",
-  keywords = "喜帖, 婚禮邀請卡, 謝卡, 印刷, 客製化喜帖",
-  image = "/og-image.jpg", // Replace with an actual OG image
+  title = "客製喜帖・結婚書約・婚禮小物｜MiniStyleCards",
+  description = "瀏覽 MiniStyleCards 的美式喜帖、似顏繪喜帖、客製結婚書約與婚禮小物。查看設計風格、印刷材質及訂製流程，挑選適合你們的婚禮設計。",
+  keywords = "喜帖, 婚禮邀請卡, 結婚書約, 婚禮小物, 似顏繪喜帖, 美式喜帖, 客製化喜帖",
+  image = "https://cdn.ministylecards.com/meta/ministylecards-og-cover.png",
   url,
   canonicalUrl,
+  noIndex = false,
   jsonLd,
 }: SEOProps) {
   const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
   const isBeta = hostname.includes('beta') || hostname.includes('run.app') || hostname.includes('localhost');
-  const path = typeof window !== 'undefined' ? window.location.pathname : '';
-  
-  const autoUrl = `https://www.ministylecards.com${path}`;
-  const finalUrl = url || autoUrl;
-  const finalCanonicalUrl = canonicalUrl || autoUrl;
+  const rawPath = typeof window !== 'undefined' ? window.location.pathname : '/';
+  const normalizedPath = rawPath === '/' ? '/' : rawPath.replace(/\/+$/, '');
+
+  const autoUrl = `${CANONICAL_ORIGIN}${normalizedPath}`;
+  const finalUrl = normalizeCanonicalUrl(url || autoUrl);
+  const finalCanonicalUrl = normalizeCanonicalUrl(canonicalUrl || url || autoUrl);
 
   return (
     <Helmet>
@@ -35,14 +51,15 @@ export function SEO({
       <meta name="description" content={description} />
       <meta name="keywords" content={keywords} />
 
-      {/* Conditional Robots Meta */}
-      {isBeta && <meta name="robots" content="noindex,nofollow" />}
+      {/* Robots Meta */}
+      {(isBeta || noIndex) && <meta name="robots" content="noindex,nofollow" />}
 
-      {/* Canonical URL */}
-      <link rel="canonical" href={finalCanonicalUrl} />
+      {/* Single www Canonical URL (omitted on noIndex / 404 pages) */}
+      {!noIndex && <link rel="canonical" href={finalCanonicalUrl} />}
 
       {/* Open Graph / Facebook */}
       <meta property="og:type" content="website" />
+      <meta property="og:site_name" content="MiniStyleCards" />
       <meta property="og:url" content={finalUrl} />
       <meta property="og:title" content={title} />
       <meta property="og:description" content={description} />
@@ -64,4 +81,3 @@ export function SEO({
     </Helmet>
   );
 }
-

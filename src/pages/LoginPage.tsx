@@ -5,6 +5,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { loginWithGoogle, auth } from '../lib/firebase';
 import { useAuth } from '../components/AuthContext';
 import { RecaptchaVerifier } from 'firebase/auth';
+import { SEO } from '../components/SEO';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -149,7 +150,9 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#faf8f5] flex">
+    <>
+      <SEO noIndex title="會員登入 | MiniStyleCards" description="登入 MiniStyleCards 會員帳號，收藏喜帖設計與追蹤訂單。" />
+      <div className="min-h-screen bg-[#faf8f5] flex">
       {/* Left Column: Image & Overlay */}
       <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden">
          <img loading="lazy" 
@@ -332,5 +335,6 @@ export function LoginPage() {
          </div>
       </div>
     </div>
+    </>
   );
 }

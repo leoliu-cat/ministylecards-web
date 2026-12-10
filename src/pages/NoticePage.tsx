@@ -1,9 +1,17 @@
 import React from 'react';
 import { AlertCircle, FileText, CheckCircle, CreditCard, MessageCircle, Truck } from 'lucide-react';
+import { SEO } from '../components/SEO';
 
 export function NoticePage() {
   return (
-    <div className="pt-28 pb-24 max-w-4xl mx-auto px-4 md:px-8">
+    <>
+      <SEO
+        title="訂購注意事項 | MiniStyleCards"
+        description="MiniStyleCards 客製喜帖訂購流程、燙金工藝說明、紙材色差與印刷注意事項。"
+        url="https://www.ministylecards.com/notice"
+        canonicalUrl="https://www.ministylecards.com/notice"
+      />
+      <div className="pt-28 pb-24 max-w-4xl mx-auto px-4 md:px-8">
       {/* Hero */}
       <section className="text-center mb-16">
         <h1 className="text-4xl font-serif text-gray-900 mb-2">訂購注意事項</h1>
@@ -195,6 +203,7 @@ export function NoticePage() {
         </div>
       </section>
 
-    </div>
+      </div>
+    </>
   );
 }

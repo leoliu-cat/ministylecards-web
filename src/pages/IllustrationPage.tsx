@@ -77,9 +77,10 @@ export function IllustrationPage() {
   return (
     <>
       <SEO
-        title="插畫繪製 | Mini Style Cards"
-        description="Mini Style Cards 合作多位風格獨特的人氣插畫師，為您的喜帖及婚禮周邊打造專屬的似顏繪與插畫作品。"
-        url="https://ministylecards.com/illustration"
+        title="插畫繪製 | MiniStyleCards"
+        description="MiniStyleCards 合作多位風格獨特的人氣插畫師，為您的喜帖及婚禮周邊打造專屬的似顏繪與插畫作品。"
+        url="https://www.ministylecards.com/illustration"
+        canonicalUrl="https://www.ministylecards.com/illustration"
       />
       <div className="pt-28 pb-20 px-4 md:px-12 max-w-7xl mx-auto">
         <div className="mb-12 text-center md:text-left">

@@ -79,8 +79,10 @@ export function EssentialDesignPage() {
   return (
     <>
       <SEO 
-        title="必備設計 | Mini Style Cards"
+        title="必備設計 | MiniStyleCards"
         description="打造您婚禮專屬的禮金簿、簽名軸與實用樣本，多款式自由挑選。"
+        url="https://www.ministylecards.com/essential-design"
+        canonicalUrl="https://www.ministylecards.com/essential-design"
       />
       <div className="pt-28 pb-20 px-4 md:px-12 max-w-7xl mx-auto">
         <div className="mb-8 border-b border-gray-200 pb-8">

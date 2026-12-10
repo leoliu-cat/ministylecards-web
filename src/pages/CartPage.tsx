@@ -3,6 +3,7 @@ import { X, Minus, Plus, ChevronDown, ChevronUp, ArrowRight, ArrowLeft, ShieldCh
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useCart } from '../components/CartContext';
 import { useAuth } from '../components/AuthContext';
+import { SEO } from '../components/SEO';
 
 export function CartPage() {
   const { cartItems, updateQuantity, setItemQuantity, removeItem, removeCustomization } = useCart();
@@ -29,7 +30,9 @@ export function CartPage() {
   };
 
   return (
-    <div className="pt-24 pb-24 px-4 md:px-12 max-w-5xl mx-auto bg-[#faf8f5] min-h-screen">
+    <>
+      <SEO noIndex title="購物車 | MiniStyleCards" description="確認您的客製婚禮商品與加購內容。" />
+      <div className="pt-24 pb-24 px-4 md:px-12 max-w-5xl mx-auto bg-[#faf8f5] min-h-screen">
       
       {/* Header */}
       <div className="mb-8">
@@ -290,6 +293,7 @@ export function CartPage() {
         </div>
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }

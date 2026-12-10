@@ -4,12 +4,60 @@ import { Link } from 'react-router-dom';
 import { SEO } from '../components/SEO';
 
 const categories = [
-  { title: '喜帖', desc: '最美麗的邀請函', icon: '♡', href: '/wedding-invitations' },
-  { title: '結婚書約', desc: '超越更有儀式感', icon: '▦', href: '/marriage-certificate' },
-  { title: '婚禮小物', desc: '傳遞感謝的小心意', icon: '□', href: '/wedding-favors' },
-  { title: '必備設計', desc: '迎賓牌、席次表、菜單等', icon: '♧', href: '/essential-design' },
-  { title: '插畫繪製', desc: '客製插畫，讓設計更有溫度', icon: '✎', href: '/illustration' },
-  { title: '婚禮網站', desc: '專屬你的婚禮網站', icon: '⌘', href: '/wedding-website' },
+  {
+    id: 1,
+    slug: 'wedding-invitations',
+    title: '喜帖',
+    desc: '最美麗的邀請函',
+    href: '/wedding-invitations',
+    fallbackImage: 'https://cdn.ministylecards.com/about/custom-wedding-invitations-ministylecards.jpg',
+    fallbackAlt: '客製化婚禮喜帖與美式婚禮邀請卡',
+  },
+  {
+    id: 2,
+    slug: 'marriage-certificate',
+    title: '結婚書約',
+    desc: '超越更有儀式感',
+    href: '/marriage-certificate',
+    fallbackImage: 'https://cdn.ministylecards.com/about/modern-marriage-certificate-design.jpg',
+    fallbackAlt: '客製化現代結婚書約設計',
+  },
+  {
+    id: 3,
+    slug: 'wedding-favors',
+    title: '婚禮小物',
+    desc: '傳遞感謝的小心意',
+    href: '/wedding-favors',
+    fallbackImage: 'https://cdn.ministylecards.com/about/wedding-favors-and-gift-design.jpg',
+    fallbackAlt: '婚禮小物與客製桌上禮設計',
+  },
+  {
+    id: 4,
+    slug: 'essential-design',
+    title: '必備設計',
+    desc: '迎賓牌、席次表、菜單等',
+    href: '/essential-design',
+    fallbackImage: 'https://admin.ministylecards.com/uploads/custom-beige-floral-wedding-signature-scroll-closeup-125750.jpg',
+    fallbackAlt: '婚禮簽名軸、禮金簿等必備設計',
+  },
+  {
+    id: 5,
+    slug: 'illustration',
+    title: '插畫繪製',
+    desc: '客製插畫，讓設計更有溫度',
+    href: '/illustration',
+    fallbackImage: 'https://cdn.ministylecards.com/about/custom-wedding-illustration-design.jpg',
+    fallbackAlt: '似顏繪與客製化婚禮插畫設計',
+  },
+  {
+    id: 6,
+    slug: 'wedding-website',
+    title: '婚禮網站',
+    desc: '專屬你的婚禮網站',
+    href: '/wedding-website',
+    fallbackImage: 'https://cdn.ministylecards.com/about/wedding-website-rsvp-design.jpg',
+    fallbackAlt: '專屬婚禮網站與 RSVP 設計',
+  },
 ];
 
 const collections = [
@@ -54,6 +102,7 @@ const collections = [
 
 export function HomePage() {
   const [apiCollections, setApiCollections] = useState<any[]>([]);
+  const [apiCategories, setApiCategories] = useState<any[]>([]);
 
   useEffect(() => {
     fetch(`${API_BASE_URL}/api/collections?limit=1000`)
@@ -61,12 +110,31 @@ export function HomePage() {
       .then(data => {
         const collectionsData = Array.isArray(data) ? data : data?.docs || [];
         // Filter out illustrator collections so they don't appear in Featured Collections
-        // The user can keep them "Visible" in the admin panel so they show up on the Illustration page.
         const featuredCollections = collectionsData.filter((c: any) => !c.slug.includes('illustrator') && !c.title.includes('老師'));
         setApiCollections(featuredCollections.slice(0, 5));
       })
       .catch(err => console.warn('Could not fetch collections (possibly dev server restart):', err.message));
+
+    fetch(`${API_BASE_URL}/api/categories?limit=1000`)
+      .then(res => res.json())
+      .then(data => {
+        const categoriesData = Array.isArray(data) ? data : data?.docs || [];
+        setApiCategories(categoriesData);
+      })
+      .catch(err => console.warn('Could not fetch categories:', err.message));
   }, []);
+
+  const displayCategories = categories.map((item) => {
+    const apiMatch = apiCategories.find((c: any) => c.id === item.id || c.slug === item.slug);
+    const hasCustomImage = apiMatch && apiMatch.show_image !== false && apiMatch.image_url;
+    return {
+      ...item,
+      image: hasCustomImage
+        ? (apiMatch.image_url.startsWith('http') ? apiMatch.image_url : `https://admin.ministylecards.com${apiMatch.image_url}`)
+        : item.fallbackImage,
+      alt: (hasCustomImage && apiMatch.image_alt) ? apiMatch.image_alt : item.fallbackAlt,
+    };
+  });
 
   // Use the fetched collections if available, otherwise fallback to hardcoded
   const displayCollections = apiCollections.length > 0 
@@ -83,11 +151,11 @@ export function HomePage() {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    "name": "Mini Style Cards",
-    "url": "https://ministylecards.com",
+    "name": "MiniStyleCards",
+    "url": "https://www.ministylecards.com/",
     "potentialAction": {
       "@type": "SearchAction",
-      "target": "https://ministylecards.com/collections?q={search_term_string}",
+      "target": "https://www.ministylecards.com/collections?q={search_term_string}",
       "query-input": "required name=search_term_string"
     }
   };
@@ -95,10 +163,10 @@ export function HomePage() {
   return (
     <>
       <SEO 
-        title="Mini Style Cards | 打造專屬妳的婚禮時刻"
-        description="Mini Style Cards 提供高質感的客製化喜帖、婚禮邀請卡與謝卡。首頁嚴選推薦商品，讓每一個珍貴時刻完美呈現。"
-        url="https://ministylecards.com"
-        canonicalUrl="https://ministylecards.com"
+        title="客製喜帖・結婚書約・婚禮小物｜MiniStyleCards"
+        description="瀏覽 MiniStyleCards 的美式喜帖、似顏繪喜帖、客製結婚書約與婚禮小物。查看設計風格、印刷材質及訂製流程，挑選適合你們的婚禮設計。"
+        url="https://www.ministylecards.com/"
+        canonicalUrl="https://www.ministylecards.com/"
         jsonLd={jsonLd}
       />
       <section className="flex flex-col md:block md:relative md:h-[600px] overflow-hidden bg-[#f3ede8]">
@@ -113,23 +181,47 @@ export function HomePage() {
         
         <div className="relative z-10 flex flex-col md:h-full md:flex-row md:items-center md:justify-end px-6 py-12 md:px-12 lg:px-24 md:py-0 w-full">
           <div className="w-full md:w-auto md:max-w-md lg:max-w-xl md:mr-0 flex flex-col items-start bg-white/60 md:bg-transparent p-6 md:p-0 rounded-lg md:rounded-none">
-            <div className="text-[10px] md:text-xs tracking-[0.18em] text-[#7d736b] uppercase mb-4 font-sans">
-            Spring ’25 Collection
+            <div className="text-[10px] md:text-xs tracking-[0.18em] text-[#7d736b] uppercase mb-3 font-sans">
+              Spring ’25 Collection
+            </div>
+            <p className="text-3xl md:text-4xl lg:text-[42px] font-normal leading-tight mb-2 font-serif text-gray-900">
+              Make It Beautiful
+            </p>
+            <h1 className="text-2xl md:text-[30px] font-medium leading-snug mb-2 md:mb-3 font-serif text-gray-900">
+              客製婚禮喜帖與結婚書約
+            </h1>
+            <p className="text-lg md:text-xl font-serif italic text-gray-700 mb-5 md:mb-6">
+              Make your own wedding card.
+            </p>
+            <p className="text-gray-700 text-sm md:text-[15px] leading-relaxed mb-6 md:mb-8 max-w-[360px] md:max-w-[400px]">
+              打造專屬於你們的婚禮喜帖。<br />
+              從美式喜帖、結婚書約到婚禮小物與婚禮網站，MINIStyleCards 將客製設計、插畫與印刷工藝結合，為每一場婚禮留下值得收藏的細節。
+            </p>
+            <Link className="border border-gray-900 bg-transparent text-gray-900 hover:bg-gray-900 hover:text-white transition-colors duration-300 py-2.5 px-6 md:py-3 md:px-8 text-xs md:text-sm tracking-wider inline-flex items-center gap-2" to="/collections/new-arrival">
+              探索新品 <span className="text-base md:text-lg leading-none mt-[-2px]">→</span>
+            </Link>
           </div>
-          <h1 className="text-4xl md:text-5xl font-normal leading-tight mb-2 md:mb-4 font-serif text-gray-900">
-            Make It Beautiful
-          </h1>
-          <h2 className="text-xl md:text-2xl lg:text-[28px] font-serif italic text-gray-700 mb-6 md:mb-8">
-            Make your own wedding card.
-          </h2>
-          <p className="text-gray-700 text-sm md:text-[15px] leading-relaxed mb-6 md:mb-8 max-w-[360px] md:max-w-[400px]">
-            打造專屬於你們的婚禮喜帖。<br />
-            從美式喜帖、結婚書約到婚禮小物與婚禮網站，MINIStyleCards 將客製設計、插畫與印刷工藝結合，為每一場婚禮留下值得收藏的細節。
-          </p>
-          <Link className="border border-gray-900 bg-transparent text-gray-900 hover:bg-gray-900 hover:text-white transition-colors duration-300 py-2.5 px-6 md:py-3 md:px-8 text-xs md:text-sm tracking-wider inline-flex items-center gap-2" to="/collections/new-arrival">
-            探索新品 <span className="text-base md:text-lg leading-none mt-[-2px]">→</span>
-          </Link>
-          </div>
+        </div>
+      </section>
+
+      <section className="section making" aria-labelledby="making-title">
+        <div className="sectionTitle">
+          <h2 id="making-title">What are we making?</h2>
+          <p>我們為您打造每一個重要時刻</p>
+        </div>
+
+        <div className="categoryGrid">
+          {displayCategories.map((item) => (
+            <Link className="categoryCard" to={item.href} key={item.title}>
+              <div className="categoryIcon">
+                <img loading="lazy" src={item.image} alt={item.alt} />
+              </div>
+              <div>
+                <h3>{item.title}</h3>
+                <span>{item.desc}</span>
+              </div>
+            </Link>
+          ))}
         </div>
       </section>
 
@@ -151,25 +243,6 @@ export function HomePage() {
                 <div className="text-[12px] text-[#8b4e36] font-medium tracking-widest flex items-center gap-1 group-hover:gap-2 transition-all">
                   探索系列 <span>→</span>
                 </div>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <section className="section making" aria-labelledby="making-title">
-        <div className="sectionTitle">
-          <h2 id="making-title">What are we making?</h2>
-          <p>我們為您打造每一個重要時刻</p>
-        </div>
-
-        <div className="categoryGrid">
-          {categories.map((item) => (
-            <Link className="categoryCard" to={item.href} key={item.title}>
-              <div className="categoryIcon" aria-hidden="true">{item.icon}</div>
-              <div>
-                <h3>{item.title}</h3>
-                <span>{item.desc}</span>
               </div>
             </Link>
           ))}

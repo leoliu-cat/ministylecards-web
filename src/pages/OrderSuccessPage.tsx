@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle } from 'lucide-react';
 import { useCart } from '../components/CartContext';
+import { SEO } from '../components/SEO';
 
 export function OrderSuccessPage() {
   const { clearCart } = useCart();
@@ -28,7 +29,9 @@ export function OrderSuccessPage() {
   }, [clearCart]);
 
   return (
-    <div className="pt-32 pb-24 px-4 md:px-12 max-w-4xl mx-auto text-center min-h-[60vh] flex flex-col items-center justify-center">
+    <>
+      <SEO noIndex title="付款成功 | MiniStyleCards" description="感謝您的購買，您的 MiniStyleCards 訂單已成功送出。" />
+      <div className="pt-32 pb-24 px-4 md:px-12 max-w-4xl mx-auto text-center min-h-[60vh] flex flex-col items-center justify-center">
       <CheckCircle className="w-16 h-16 text-green-500 mb-6 mx-auto" />
       <h1 className="text-3xl font-serif text-gray-900 mb-4">付款成功！</h1>
       <p className="text-gray-600 mb-2">謝謝您的購買，您的訂單已成功送出。</p>
@@ -48,5 +51,6 @@ export function OrderSuccessPage() {
          </Link>
       </div>
     </div>
+    </>
   );
 }

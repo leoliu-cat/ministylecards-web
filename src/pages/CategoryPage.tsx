@@ -37,10 +37,10 @@ export function CategoryPage() {
   return (
     <>
       <SEO 
-        title="客製化喜帖 | Mini Style Cards"
-        description="Mini Style Cards 提供高質感的客製化喜帖設計，多種款式任您挑選，為您的婚禮增添獨特風格與心意。"
-        url="https://ministylecards.com/wedding-invitations"
-        canonicalUrl="https://ministylecards.com/wedding-invitations"
+        title="客製化喜帖 | MiniStyleCards"
+        description="MiniStyleCards 提供高質感的客製化喜帖設計，多種款式任您挑選，為您的婚禮增添獨特風格與心意。"
+        url="https://www.ministylecards.com/wedding-invitations"
+        canonicalUrl="https://www.ministylecards.com/wedding-invitations"
       />
       <CategoryLayout 
         title="喜帖" 

@@ -2,6 +2,7 @@ import { API_BASE_URL } from '../config';
 import React, { useState } from 'react';
 import { Mail, MessageCircle, Instagram, MapPin, CheckCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { SEO } from '../components/SEO';
 
 export function ContactPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -48,7 +49,14 @@ export function ContactPage() {
   };
 
   return (
-    <div className="pt-[72px]">
+    <>
+      <SEO
+        title="聯絡我們 Contact Us | MiniStyleCards"
+        description="有任何喜帖設計、似顏繪插畫或婚禮小物訂製問題嗎？歡迎聯絡 MiniStyleCards 專屬設計師團隊。"
+        url="https://www.ministylecards.com/contact"
+        canonicalUrl="https://www.ministylecards.com/contact"
+      />
+      <div className="pt-[72px]">
       {/* Hero Section */}
       <section className="flex flex-col md:block md:relative md:h-[480px] lg:h-[540px] overflow-hidden bg-[#e4e9ef]">
         <div className="w-full h-[320px] relative md:h-auto md:absolute md:inset-0 md:z-0 md:w-[85%] lg:w-[80%]">
@@ -222,6 +230,7 @@ export function ContactPage() {
          </a>
       </section>
 
-    </div>
+      </div>
+    </>
   );
 }

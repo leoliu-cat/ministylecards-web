@@ -45,9 +45,10 @@ export function NewArrivalPage() {
   return (
     <>
       <SEO 
-        title="最新商品 | Mini Style Cards"
-        description="Mini Style Cards 最新商品上架，快來看看我們為您準備的最新客製化婚禮設計與周邊商品。"
-        url="https://ministylecards.com/new-arrivals"
+        title="最新商品 | MiniStyleCards"
+        description="MiniStyleCards 最新商品上架，快來看看我們為您準備的最新客製化婚禮設計與周邊商品。"
+        url="https://www.ministylecards.com/collections/new-arrival"
+        canonicalUrl="https://www.ministylecards.com/collections/new-arrival"
       />
       <CategoryLayout 
         title="最新商品" 

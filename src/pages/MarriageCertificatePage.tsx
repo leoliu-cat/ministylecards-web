@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '../config';
 import React, { useEffect, useState } from 'react';
 import { CategoryLayout, Product } from '../components/CategoryLayout';
+import { SEO } from '../components/SEO';
 
 export function MarriageCertificatePage() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -34,11 +35,19 @@ export function MarriageCertificatePage() {
   }, []);
 
   return (
-    <CategoryLayout 
-      title="婚禮書約" 
-      subtitle="Marriage Certificate"
-      breadcrumbs={[{ label: '首頁', to: '/' }, { label: '婚禮書約' }]}
-      products={products}
-    />
+    <>
+      <SEO
+        title="客製結婚書約 | MiniStyleCards"
+        description="瀏覽 MiniStyleCards 現代客製化結婚書約設計，結合質感印刷與插畫，為你們的登記時刻留下值得收藏的紀念。"
+        url="https://www.ministylecards.com/marriage-certificate"
+        canonicalUrl="https://www.ministylecards.com/marriage-certificate"
+      />
+      <CategoryLayout 
+        title="婚禮書約" 
+        subtitle="Marriage Certificate"
+        breadcrumbs={[{ label: '首頁', to: '/' }, { label: '婚禮書約' }]}
+        products={products}
+      />
+    </>
   );
 }

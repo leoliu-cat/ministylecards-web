@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useCart } from '../components/CartContext';
+import { SEO } from '../components/SEO';
 
 export function TappayResultPage() {
   const navigate = useNavigate();
@@ -21,8 +22,11 @@ export function TappayResultPage() {
   }, [location, navigate, clearCart]);
 
   return (
-    <div className="pt-32 pb-24 px-4 min-h-[60vh] flex flex-col items-center justify-center">
-      <p className="text-gray-500">正在處理付款結果...</p>
-    </div>
+    <>
+      <SEO noIndex title="付款處理中 | MiniStyleCards" description="正在處理您的付款結果。" />
+      <div className="pt-32 pb-24 px-4 min-h-[60vh] flex flex-col items-center justify-center">
+        <p className="text-gray-500">正在處理付款結果...</p>
+      </div>
+    </>
   );
 }

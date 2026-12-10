@@ -1,4 +1,5 @@
 import express from "express";
+import fs from "fs";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { Resend } from "resend";
@@ -11,35 +12,160 @@ dotenv.config();
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 const apiCache = new Map<string, { data: any; expiresAt: number }>();
 
-async function fetchWithCache(url: string, res: express.Response) {
+async function fetchJsonCached(url: string): Promise<any> {
   const now = Date.now();
-  const cacheKey = url;
-  const cached = apiCache.get(cacheKey);
+  const cached = apiCache.get(url);
 
-  // Return cached data if valid
   if (cached && cached.expiresAt > now) {
-    return res.json(cached.data);
+    return cached.data;
   }
 
   try {
     const targetUrl = `https://admin.ministylecards.com${url}`;
     const response = await fetch(targetUrl);
-    
+
     if (!response.ok) {
-      throw new Error(`Upstream API error: ${response.status}`);
+      const err: any = new Error(`Upstream API error: ${response.status}`);
+      err.status = response.status;
+      throw err;
     }
-    
+
     const data = await response.json();
-    apiCache.set(cacheKey, { data, expiresAt: now + CACHE_TTL });
-    res.json(data);
+    apiCache.set(url, { data, expiresAt: now + CACHE_TTL });
+    return data;
+  } catch (err) {
+    if (cached) {
+      return cached.data;
+    }
+    throw err;
+  }
+}
+
+async function fetchWithCache(url: string, res: express.Response) {
+  try {
+    const data = await fetchJsonCached(url);
+    return res.json(data);
   } catch (err) {
     console.error(`Cache fetch error for ${url}:`, err);
-    // Serve stale cache if available
-    if (cached) {
-      return res.json(cached.data);
-    }
-    res.status(500).json({ error: "Failed to fetch from backend" });
+    return res.status(500).json({ error: "Failed to fetch from backend" });
   }
+}
+
+const STATIC_APP_ROUTES = new Set([
+  "/",
+  "/wedding-invitations",
+  "/marriage-certificate",
+  "/wedding-favors",
+  "/essential-design",
+  "/illustration",
+  "/wedding-website",
+  "/process",
+  "/about",
+  "/contact",
+  "/terms",
+  "/privacy",
+  "/notice",
+  "/journal",
+  "/favorites",
+  "/cart",
+  "/checkout",
+  "/order/success",
+  "/api/tappay/result",
+  "/collections",
+  "/collections/new-arrival",
+  "/new-arrival",
+  "/login",
+]);
+
+async function isValidAppRoute(reqPath: string): Promise<boolean> {
+  const cleanPath = reqPath.length > 1 ? reqPath.replace(/\/+$/, "") : reqPath;
+  if (STATIC_APP_ROUTES.has(cleanPath)) return true;
+
+  if (cleanPath.startsWith("/product/")) {
+    const productParam = cleanPath.slice("/product/".length);
+    if (!productParam || productParam.includes("/")) return false;
+    let decoded = productParam;
+    try {
+      decoded = decodeURIComponent(productParam);
+    } catch {}
+    try {
+      const productsRes = await fetchJsonCached("/api/products?limit=1000");
+      const products = Array.isArray(productsRes) ? productsRes : productsRes?.docs || [];
+      return products.some((p: any) => {
+        const s = p.slug ? String(p.slug).split("/").pop() : "";
+        return (
+          (s && (s === productParam || s === decoded)) ||
+          String(p.id) === productParam ||
+          String(p.id) === decoded
+        );
+      });
+    } catch {
+      return true;
+    }
+  }
+
+  if (cleanPath.startsWith("/collections/")) {
+    const collectionParam = cleanPath.slice("/collections/".length);
+    if (!collectionParam || collectionParam.includes("/")) return false;
+    let decoded = collectionParam;
+    try {
+      decoded = decodeURIComponent(collectionParam);
+    } catch {}
+    try {
+      const [collectionsRes, productsRes] = await Promise.all([
+        fetchJsonCached("/api/collections?limit=1000"),
+        fetchJsonCached("/api/products?limit=1000"),
+      ]);
+      const collections = Array.isArray(collectionsRes) ? collectionsRes : collectionsRes?.docs || [];
+      const products = Array.isArray(productsRes) ? productsRes : productsRes?.docs || [];
+      const matchedCol = collections.some(
+        (c: any) =>
+          c.slug === collectionParam ||
+          c.slug === decoded ||
+          String(c.id) === collectionParam ||
+          String(c.id) === decoded
+      );
+      if (matchedCol) return true;
+      return products.some(
+        (p: any) => String(p.collection_id) === collectionParam || String(p.collection_id) === decoded
+      );
+    } catch {
+      return true;
+    }
+  }
+
+  if (cleanPath.startsWith("/journal/")) {
+    const journalParam = cleanPath.slice("/journal/".length);
+    if (!journalParam || journalParam.includes("/")) return false;
+    let decoded = journalParam;
+    try {
+      decoded = decodeURIComponent(journalParam);
+    } catch {}
+    try {
+      const postsRes = await fetchJsonCached("/api/posts?limit=1000");
+      const posts = Array.isArray(postsRes) ? postsRes : postsRes?.docs || [];
+      const foundInList = posts.some(
+        (post: any) =>
+          post.slug === journalParam ||
+          post.slug === decoded ||
+          String(post.id) === journalParam ||
+          String(post.id) === decoded
+      );
+      if (foundInList) return true;
+
+      const directRes = await fetch(`https://admin.ministylecards.com/api/posts/${encodeURIComponent(decoded)}`);
+      if (directRes.status === 404) return false;
+      if (directRes.ok) {
+        const data = await directRes.json().catch(() => null);
+        return Boolean(data && !data.error);
+      }
+      return false;
+    } catch {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 async function startServer() {
@@ -48,6 +174,20 @@ async function startServer() {
 
   // App-level compression
   app.use(compression());
+
+  // Redirect non-www apex domain to canonical www.ministylecards.com
+  app.use((req, res, next) => {
+    const rawHost = (req.headers["x-forwarded-host"] || req.headers.host || "").toString();
+    const hostname = rawHost.split(",")[0].trim().toLowerCase().split(":")[0];
+    if (
+      hostname === "ministylecards.com" &&
+      (req.method === "GET" || req.method === "HEAD") &&
+      !req.path.startsWith("/api/")
+    ) {
+      return res.redirect(301, `https://www.ministylecards.com${req.originalUrl}`);
+    }
+    return next();
+  });
 
   const apiProxy = createProxyMiddleware({
     target: "https://admin.ministylecards.com",
@@ -420,23 +560,59 @@ async function startServer() {
     }
   });
 
+  const ASSET_EXT_REGEX = /\.(js|mjs|cjs|ts|tsx|jsx|css|scss|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|eot|json|xml|txt|map|pdf|mp4|webm|html)$/i;
+
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
-    
-    // We must use vite middlewares AFTER our custom API routes
-    // But remember we have proxy setup in vite.config.ts!
-    // The vite proxy will still intercept other /api calls and forward them to admin.ministylecards.com.
+
+    app.use(async (req, res, next) => {
+      if (
+        req.method !== "GET" ||
+        req.path.startsWith("/api/") ||
+        req.path.startsWith("/@") ||
+        req.path.startsWith("/src/") ||
+        req.path.startsWith("/node_modules/") ||
+        req.path.startsWith("/assets/") ||
+        ASSET_EXT_REGEX.test(req.path)
+      ) {
+        return next();
+      }
+
+      const accept = req.headers.accept || "";
+      if (!accept.includes("text/html") && accept !== "*/*" && accept !== "") {
+        return next();
+      }
+
+      const valid = await isValidAppRoute(req.path);
+      if (!valid) {
+        try {
+          const template = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf-8");
+          const html = await vite.transformIndexHtml(req.originalUrl, template);
+          return res.status(404).set({ "Content-Type": "text/html" }).end(html);
+        } catch (err) {
+          return next(err);
+        }
+      }
+
+      return next();
+    });
+
+    // We must use vite middlewares AFTER our custom API routes and 404 check
     app.use(vite.middlewares);
   } else {
     // Production setup
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
-    app.get("*", (req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+    app.get("*", async (req, res) => {
+      if (ASSET_EXT_REGEX.test(req.path)) {
+        return res.status(404).end();
+      }
+      const valid = await isValidAppRoute(req.path);
+      return res.status(valid ? 200 : 404).sendFile(path.join(distPath, "index.html"));
     });
   }
 

@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '../config';
 import React, { useEffect, useState } from 'react';
 import { CategoryLayout, Product } from '../components/CategoryLayout';
+import { SEO } from '../components/SEO';
 
 export function WeddingFavorsPage() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -33,11 +34,19 @@ export function WeddingFavorsPage() {
   }, []);
 
   return (
-    <CategoryLayout 
-      title="婚禮小物" 
-      subtitle="Wedding Favors"
-      breadcrumbs={[{ label: '首頁', to: '/' }, { label: '婚禮小物' }]}
-      products={products}
-    />
+    <>
+      <SEO
+        title="客製婚禮小物 | MiniStyleCards"
+        description="瀏覽 MiniStyleCards 客製婚禮小物與桌上禮設計，為賓客準備一份別出心裁的婚禮感謝心意。"
+        url="https://www.ministylecards.com/wedding-favors"
+        canonicalUrl="https://www.ministylecards.com/wedding-favors"
+      />
+      <CategoryLayout 
+        title="婚禮小物" 
+        subtitle="Wedding Favors"
+        breadcrumbs={[{ label: '首頁', to: '/' }, { label: '婚禮小物' }]}
+        products={products}
+      />
+    </>
   );
 }

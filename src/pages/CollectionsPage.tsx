@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '../config';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { SEO } from '../components/SEO';
 
 export function CollectionsPage() {
   const [collections, setCollections] = useState<any[]>([]);
@@ -21,7 +22,14 @@ export function CollectionsPage() {
   }, []);
 
   return (
-    <div className="pt-32 pb-24 px-4 md:px-12 max-w-6xl mx-auto min-h-screen">
+    <>
+      <SEO
+        title="精選系列 Collection | MiniStyleCards"
+        description="探索 MiniStyleCards 精選喜帖與婚禮設計系列，包含簡約時尚、浪漫花卉、婚紗照片與似顏繪等多元風格。"
+        url="https://www.ministylecards.com/collections"
+        canonicalUrl="https://www.ministylecards.com/collections"
+      />
+      <div className="pt-32 pb-24 px-4 md:px-12 max-w-6xl mx-auto min-h-screen">
       <div className="mb-8 border-b border-gray-200 pb-4">
         <h1 className="text-[13px] font-medium tracking-widest text-gray-500 uppercase">
           COLLECTION / 精選系列
@@ -75,5 +83,6 @@ export function CollectionsPage() {
         </div>
       )}
     </div>
+    </>
   );
 }

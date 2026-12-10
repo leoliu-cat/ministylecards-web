@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Heart, LayoutGrid, List, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useFavorites } from '../components/FavoritesContext';
+import { SEO } from '../components/SEO';
 
 export function FavoritesPage() {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -25,7 +26,9 @@ export function FavoritesPage() {
   }
 
   return (
-    <div className="pt-[72px]">
+    <>
+      <SEO noIndex title="我的收藏 | MiniStyleCards" description="您的個人婚禮設計收藏清單。" />
+      <div className="pt-[72px]">
       {/* Hero Section */}
       <section className="flex flex-col md:block md:relative md:h-[400px] overflow-hidden bg-[#faf8f5]">
         <div className="w-full h-[280px] relative md:h-auto md:absolute md:inset-0 md:z-0">
@@ -144,6 +147,7 @@ export function FavoritesPage() {
         </div>
 
       </section>
-    </div>
+      </div>
+    </>
   );
 }
