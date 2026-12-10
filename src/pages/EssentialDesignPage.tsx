@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { SEO } from '../components/SEO';
 import { Heart, MoveRight } from 'lucide-react';
 import { useFavorites } from '../components/FavoritesContext';
+import { getOptimizedImageUrl, getResponsiveSrcSet } from '../lib/image';
 
 export function EssentialDesignPage() {
   const [items, setItems] = useState<any[]>([]);
@@ -97,7 +98,15 @@ export function EssentialDesignPage() {
         </div>
 
         {loading ? (
-          <div className="py-20 text-center text-gray-500">載入中...</div>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-10 md:gap-x-8 md:gap-y-12" aria-busy="true">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div key={`ess-skel-${idx}`} className="block">
+                <div className="mb-5 rounded-md aspect-[4/5] bg-gray-100 animate-pulse" />
+                <div className="h-4 w-3/4 bg-gray-100 rounded mb-2 animate-pulse" />
+                <div className="h-4 w-1/3 bg-gray-100 rounded animate-pulse" />
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-10 md:gap-x-8 md:gap-y-12">
             {items.map((item, idx) => {
@@ -109,9 +118,21 @@ export function EssentialDesignPage() {
                return (
                  <Link to={linkUrl} state={!isCollection ? { category: '必備設計', product: item } : {}} key={`${item.type}-${item.id}-${idx}`} className="group cursor-pointer block flex flex-col h-full">
                    <div className="relative overflow-hidden mb-5 rounded-md aspect-[4/5] bg-gray-100 flex-shrink-0">
-                     <img loading="lazy" 
-                       src={item.image} 
+                     <img
+                       loading={idx < 4 ? "eager" : "lazy"}
+                       decoding="async"
+                       width={400}
+                       height={500}
+                       src={getOptimizedImageUrl(item.image, 520, 76)}
+                       srcSet={getResponsiveSrcSet(item.image, [320, 480, 680], 76)}
+                       sizes="(max-width: 1023px) 46vw, 380px"
                        alt={item.title}
+                       onError={(e) => {
+                         if (e.currentTarget.src !== item.image) {
+                           e.currentTarget.removeAttribute('srcset');
+                           e.currentTarget.src = item.image;
+                         }
+                       }}
                        className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                      />
                      {!isCollection && (

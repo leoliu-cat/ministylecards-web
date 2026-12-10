@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
 
 const CANONICAL_ORIGIN = 'https://www.ministylecards.com';
@@ -43,6 +43,26 @@ export function SEO({
   const autoUrl = `${CANONICAL_ORIGIN}${normalizedPath}`;
   const finalUrl = normalizeCanonicalUrl(url || autoUrl);
   const finalCanonicalUrl = normalizeCanonicalUrl(canonicalUrl || url || autoUrl);
+
+  // Defensive cleanup: guarantee at most 1 description / canonical tag in <head> even if non-Helmet tags ever existed
+  useEffect(() => {
+    const dedupeSelector = (selector: string, keepLast = true) => {
+      const nodes = Array.from(document.head.querySelectorAll(selector));
+      if (nodes.length <= 1) return;
+      const toRemove = keepLast ? nodes.slice(0, -1) : nodes.slice(1);
+      toRemove.forEach((node) => node.parentNode?.removeChild(node));
+    };
+    dedupeSelector('meta[name="description"]');
+    dedupeSelector('meta[property="og:title"]');
+    dedupeSelector('meta[property="og:description"]');
+    dedupeSelector('meta[name="twitter:title"]');
+    dedupeSelector('meta[name="twitter:description"]');
+    if (noIndex) {
+      document.head.querySelectorAll('link[rel="canonical"]').forEach((node) => node.parentNode?.removeChild(node));
+    } else {
+      dedupeSelector('link[rel="canonical"]');
+    }
+  }, [title, description, finalCanonicalUrl, noIndex]);
 
   return (
     <Helmet>

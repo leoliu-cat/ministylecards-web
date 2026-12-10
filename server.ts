@@ -6,6 +6,7 @@ import { Resend } from "resend";
 import dotenv from "dotenv";
 import { createProxyMiddleware } from "http-proxy-middleware";
 import compression from "compression";
+import sharp from "sharp";
 
 dotenv.config();
 
@@ -51,47 +52,274 @@ async function fetchWithCache(url: string, res: express.Response) {
   }
 }
 
-const STATIC_APP_ROUTES = new Set([
-  "/",
-  "/wedding-invitations",
-  "/marriage-certificate",
-  "/wedding-favors",
-  "/essential-design",
-  "/illustration",
-  "/wedding-website",
-  "/process",
-  "/about",
-  "/contact",
-  "/terms",
-  "/privacy",
-  "/notice",
-  "/journal",
-  "/favorites",
-  "/cart",
-  "/checkout",
-  "/order/success",
-  "/api/tappay/result",
-  "/collections",
-  "/collections/new-arrival",
-  "/new-arrival",
-  "/login",
-]);
+const CANONICAL_ORIGIN = "https://www.ministylecards.com";
+const DEFAULT_OG_IMAGE = "https://cdn.ministylecards.com/meta/ministylecards-og-cover.png";
 
-async function isValidAppRoute(reqPath: string): Promise<boolean> {
-  const cleanPath = reqPath.length > 1 ? reqPath.replace(/\/+$/, "") : reqPath;
-  if (STATIC_APP_ROUTES.has(cleanPath)) return true;
+interface RouteMeta {
+  title: string;
+  description: string;
+  canonicalUrl?: string;
+  image?: string;
+  noIndex?: boolean;
+}
 
-  if (cleanPath.startsWith("/product/")) {
-    const productParam = cleanPath.slice("/product/".length);
-    if (!productParam || productParam.includes("/")) return false;
+type RouteResolution =
+  | { action: "redirect"; status: 301; location: string }
+  | { action: "render"; status: 200 | 404; meta: RouteMeta };
+
+const NOT_FOUND_META: RouteMeta = {
+  title: "找不到頁面 (404) | MiniStyleCards",
+  description: "很抱歉，您尋找的頁面不存在。可能是網址輸入錯誤，或該頁面已被移除。",
+  noIndex: true,
+};
+
+const STATIC_ROUTE_META: Record<string, RouteMeta> = {
+  "/": {
+    title: "客製喜帖・結婚書約・婚禮小物｜MiniStyleCards",
+    description:
+      "瀏覽 MiniStyleCards 的美式喜帖、似顏繪喜帖、客製結婚書約與婚禮小物。查看設計風格、印刷材質及訂製流程，挑選適合你們的婚禮設計。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/`,
+  },
+  "/wedding-invitations": {
+    title: "客製化喜帖 | MiniStyleCards",
+    description:
+      "MiniStyleCards 提供高質感的客製化喜帖設計，多種款式任您挑選，為您的婚禮增添獨特風格與心意。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/wedding-invitations`,
+  },
+  "/marriage-certificate": {
+    title: "客製結婚書約 | MiniStyleCards",
+    description:
+      "瀏覽 MiniStyleCards 現代客製化結婚書約設計，結合質感印刷與插畫，為你們的登記時刻留下值得收藏的紀念。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/marriage-certificate`,
+  },
+  "/wedding-favors": {
+    title: "客製婚禮小物 | MiniStyleCards",
+    description:
+      "瀏覽 MiniStyleCards 客製婚禮小物與桌上禮設計，為賓客準備一份別出心裁的婚禮感謝心意。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/wedding-favors`,
+  },
+  "/essential-design": {
+    title: "必備設計 | MiniStyleCards",
+    description: "打造您婚禮專屬的禮金簿、簽名軸與實用樣本，多款式自由挑選。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/essential-design`,
+  },
+  "/illustration": {
+    title: "插畫繪製 | MiniStyleCards",
+    description:
+      "MiniStyleCards 合作多位風格獨特的人氣插畫師，為您的喜帖及婚禮周邊打造專屬的似顏繪與插畫作品。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/illustration`,
+  },
+  "/wedding-website": {
+    title: "專屬婚禮網站與 RSVP | MiniStyleCards",
+    description:
+      "客製化設計您的專屬婚禮網站，整合婚禮故事、電子喜帖與賓客 RSVP 回覆管理，打造物理與數位一致的完美體驗。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/wedding-website`,
+  },
+  "/process": {
+    title: "訂製流程 | MiniStyleCards",
+    description:
+      "了解 MiniStyleCards 喜帖與客製化婚禮設計的訂製流程：挑選風格、客製細節校稿到高品質印刷出貨，每一步都有專人為您服務。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/process`,
+  },
+  "/about": {
+    title: "關於我們 About Us | MiniStyleCards",
+    description:
+      "從客製化喜帖到婚禮網站，MiniStyleCards 為現代愛情設計專屬的紀念品，創造讓賓客想永遠珍藏的細節。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/about`,
+  },
+  "/contact": {
+    title: "聯絡我們 | MiniStyleCards",
+    description:
+      "有任何喜帖訂做、插畫繪製或婚禮設計的疑問嗎？歡迎透過線上表單、Email 或 IG 與我們聯繫。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/contact`,
+  },
+  "/terms": {
+    title: "服務條款 | MiniStyleCards",
+    description: "MiniStyleCards 官方服務條款，訂製商品前請先詳閱本網站的使用規範、知識產權與買賣權益說明。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/terms`,
+  },
+  "/privacy": {
+    title: "隱私權政策 | MiniStyleCards",
+    description: "MiniStyleCards 非常重視您的個人資料保護。請閱讀我們的隱私權政策，了解我們如何收集、處理與保護您的資訊。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/privacy`,
+  },
+  "/notice": {
+    title: "購買須知與注意事項 | MiniStyleCards",
+    description: "訂製 MiniStyleCards 喜帖與婚禮小物前必看！包含色差說明、燙金工藝特性、修改次數及交貨天數計算方式。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/notice`,
+  },
+  "/journal": {
+    title: "婚禮誌 & 文章分享 | MiniStyleCards",
+    description:
+      "探索 MiniStyleCards 婚禮靈感、喜帖文案大全、美式婚禮潮流及客製化小知識，陪您輕鬆規劃夢想婚禮。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/journal`,
+  },
+  "/collections": {
+    title: "精選系列 Collection | MiniStyleCards",
+    description:
+      "探索 MiniStyleCards 精選喜帖與婚禮設計系列，包含簡約時尚、浪漫花卉、婚紗照片與似顏繪等多元風格。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/collections`,
+  },
+  "/collections/new-arrival": {
+    title: "最新商品 | MiniStyleCards",
+    description: "MiniStyleCards 最新商品上架，快來看看我們為您準備的最新客製化婚禮設計與周邊商品。",
+    canonicalUrl: `${CANONICAL_ORIGIN}/collections/new-arrival`,
+  },
+  "/favorites": {
+    title: "我的收藏 | MiniStyleCards",
+    description: "您的個人婚禮設計收藏清單。",
+    noIndex: true,
+  },
+  "/cart": {
+    title: "購物車 | MiniStyleCards",
+    description: "確認您的客製婚禮商品與加購內容。",
+    noIndex: true,
+  },
+  "/checkout": {
+    title: "結帳 | MiniStyleCards",
+    description: "MiniStyleCards 結帳付款頁面。",
+    noIndex: true,
+  },
+  "/order/success": {
+    title: "付款成功 | MiniStyleCards",
+    description: "感謝您的購買，您的 MiniStyleCards 訂單已成功送出。",
+    noIndex: true,
+  },
+  "/api/tappay/result": {
+    title: "付款處理中 | MiniStyleCards",
+    description: "正在處理您的付款結果。",
+    noIndex: true,
+  },
+  "/login": {
+    title: "會員登入 | MiniStyleCards",
+    description: "登入 MiniStyleCards 會員帳號，收藏喜帖設計與追蹤訂單。",
+    noIndex: true,
+  },
+};
+
+function cleanPlainSummary(text: string | undefined | null, fallback: string, maxLen = 155): string {
+  if (!text) return fallback;
+  const plain = String(text)
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[#*_`>~-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!plain) return fallback;
+  return plain.length > maxLen ? `${plain.slice(0, maxLen - 1)}…` : plain;
+}
+
+function escapeHtmlAttr(str: string): string {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function escapeHtmlText(str: string): string {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function injectRouteMetaHtml(html: string, meta: RouteMeta): string {
+  const safeTitle = escapeHtmlText(meta.title);
+  const safeAttrTitle = escapeHtmlAttr(meta.title);
+  const safeDesc = escapeHtmlAttr(meta.description);
+  const safeImage = escapeHtmlAttr(meta.image || DEFAULT_OG_IMAGE);
+
+  let out = html
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+    .replace(
+      /<meta[^>]*name=["']description["'][^>]*>/i,
+      `<meta data-rh="true" name="description" content="${safeDesc}" />`
+    )
+    .replace(
+      /<meta[^>]*property=["']og:title["'][^>]*>/i,
+      `<meta data-rh="true" property="og:title" content="${safeAttrTitle}" />`
+    )
+    .replace(
+      /<meta[^>]*property=["']og:description["'][^>]*>/i,
+      `<meta data-rh="true" property="og:description" content="${safeDesc}" />`
+    )
+    .replace(
+      /<meta[^>]*property=["']og:image["'][^>]*>/i,
+      `<meta data-rh="true" property="og:image" content="${safeImage}" />`
+    )
+    .replace(
+      /<meta[^>]*name=["']twitter:title["'][^>]*>/i,
+      `<meta data-rh="true" name="twitter:title" content="${safeAttrTitle}" />`
+    )
+    .replace(
+      /<meta[^>]*name=["']twitter:description["'][^>]*>/i,
+      `<meta data-rh="true" name="twitter:description" content="${safeDesc}" />`
+    )
+    .replace(
+      /<meta[^>]*name=["']twitter:image["'][^>]*>/i,
+      `<meta data-rh="true" name="twitter:image" content="${safeImage}" />`
+    );
+
+  const extraHeadTags = meta.noIndex
+    ? `<meta data-rh="true" name="robots" content="noindex,nofollow" />`
+    : meta.canonicalUrl
+      ? [
+          `<link data-rh="true" rel="canonical" href="${escapeHtmlAttr(meta.canonicalUrl)}" />`,
+          `<meta data-rh="true" property="og:url" content="${escapeHtmlAttr(meta.canonicalUrl)}" />`,
+          `<meta data-rh="true" name="twitter:url" content="${escapeHtmlAttr(meta.canonicalUrl)}" />`,
+        ].join("\n    ")
+      : "";
+
+  if (out.includes("<!--ROUTE_HEAD_META-->")) {
+    out = out.replace("<!--ROUTE_HEAD_META-->", extraHeadTags);
+  } else if (extraHeadTags) {
+    out = out.replace("</head>", `    ${extraHeadTags}\n  </head>`);
+  }
+
+  return out;
+}
+
+async function resolveRouteRequest(reqPath: string, reqOriginalUrl: string): Promise<RouteResolution> {
+  const qIdx = reqOriginalUrl.indexOf("?");
+  const qs = qIdx >= 0 ? reqOriginalUrl.slice(qIdx) : "";
+
+  if (reqPath.length > 1 && reqPath.endsWith("/")) {
+    return {
+      action: "redirect",
+      status: 301,
+      location: `${reqPath.replace(/\/+$/, "")}${qs}`,
+    };
+  }
+
+  if (reqPath === "/new-arrival") {
+    return {
+      action: "redirect",
+      status: 301,
+      location: `/collections/new-arrival${qs}`,
+    };
+  }
+
+  const staticMeta = STATIC_ROUTE_META[reqPath];
+  if (staticMeta) {
+    return { action: "render", status: 200, meta: staticMeta };
+  }
+
+  if (reqPath.startsWith("/product/")) {
+    const productParam = reqPath.slice("/product/".length);
+    if (!productParam || productParam.includes("/")) {
+      return { action: "render", status: 404, meta: NOT_FOUND_META };
+    }
     let decoded = productParam;
     try {
       decoded = decodeURIComponent(productParam);
     } catch {}
+
     try {
       const productsRes = await fetchJsonCached("/api/products?limit=1000");
       const products = Array.isArray(productsRes) ? productsRes : productsRes?.docs || [];
-      return products.some((p: any) => {
+      const found = products.find((p: any) => {
         const s = p.slug ? String(p.slug).split("/").pop() : "";
         return (
           (s && (s === productParam || s === decoded)) ||
@@ -99,18 +327,57 @@ async function isValidAppRoute(reqPath: string): Promise<boolean> {
           String(p.id) === decoded
         );
       });
+
+      if (!found) {
+        return { action: "render", status: 404, meta: NOT_FOUND_META };
+      }
+
+      const canonicalSlug = (found.slug ? String(found.slug).split("/").pop() : "") || String(found.id);
+      if (canonicalSlug !== productParam && canonicalSlug !== decoded) {
+        return {
+          action: "redirect",
+          status: 301,
+          location: `/product/${encodeURIComponent(canonicalSlug)}${qs}`,
+        };
+      }
+
+      const img = found.images && found.images.length > 0 ? `https://admin.ministylecards.com${found.images[0]}` : undefined;
+      return {
+        action: "render",
+        status: 200,
+        meta: {
+          title: found.seo_title || `${found.title} | Mini Style Cards`,
+          description: cleanPlainSummary(
+            found.seo_description || found.description,
+            `Mini Style Cards ${found.title}，打造最完美的客製化婚禮設計。`
+          ),
+          canonicalUrl: `${CANONICAL_ORIGIN}/product/${canonicalSlug}`,
+          image: img,
+        },
+      };
     } catch {
-      return true;
+      return {
+        action: "render",
+        status: 200,
+        meta: {
+          title: "客製婚禮設計 | MiniStyleCards",
+          description: STATIC_ROUTE_META["/"].description,
+          canonicalUrl: `${CANONICAL_ORIGIN}${reqPath}`,
+        },
+      };
     }
   }
 
-  if (cleanPath.startsWith("/collections/")) {
-    const collectionParam = cleanPath.slice("/collections/".length);
-    if (!collectionParam || collectionParam.includes("/")) return false;
+  if (reqPath.startsWith("/collections/")) {
+    const collectionParam = reqPath.slice("/collections/".length);
+    if (!collectionParam || collectionParam.includes("/")) {
+      return { action: "render", status: 404, meta: NOT_FOUND_META };
+    }
     let decoded = collectionParam;
     try {
       decoded = decodeURIComponent(collectionParam);
     } catch {}
+
     try {
       const [collectionsRes, productsRes] = await Promise.all([
         fetchJsonCached("/api/collections?limit=1000"),
@@ -118,59 +385,153 @@ async function isValidAppRoute(reqPath: string): Promise<boolean> {
       ]);
       const collections = Array.isArray(collectionsRes) ? collectionsRes : collectionsRes?.docs || [];
       const products = Array.isArray(productsRes) ? productsRes : productsRes?.docs || [];
-      const matchedCol = collections.some(
+
+      const matchedCol = collections.find(
         (c: any) =>
           c.slug === collectionParam ||
           c.slug === decoded ||
           String(c.id) === collectionParam ||
           String(c.id) === decoded
       );
-      if (matchedCol) return true;
-      return products.some(
+
+      if (matchedCol) {
+        const canonicalSlug = matchedCol.slug || String(matchedCol.id);
+        if (matchedCol.slug && canonicalSlug !== collectionParam && canonicalSlug !== decoded) {
+          return {
+            action: "redirect",
+            status: 301,
+            location: `/collections/${encodeURIComponent(canonicalSlug)}${qs}`,
+          };
+        }
+        return {
+          action: "render",
+          status: 200,
+          meta: {
+            title: `${matchedCol.title} | MiniStyleCards`,
+            description: cleanPlainSummary(matchedCol.description, `${matchedCol.title} 精選客製婚禮設計商品。`),
+            canonicalUrl: `${CANONICAL_ORIGIN}/collections/${canonicalSlug}`,
+            image: matchedCol.cover_image ? `https://admin.ministylecards.com${matchedCol.cover_image}` : undefined,
+          },
+        };
+      }
+
+      const fauxProducts = products.filter(
         (p: any) => String(p.collection_id) === collectionParam || String(p.collection_id) === decoded
       );
+      if (fauxProducts.length > 0) {
+        return {
+          action: "render",
+          status: 200,
+          meta: {
+            title: `系列商品 | MiniStyleCards`,
+            description: `探索 MiniStyleCards 精選系列客製婚禮設計商品。`,
+            canonicalUrl: `${CANONICAL_ORIGIN}/collections/${collectionParam}`,
+          },
+        };
+      }
+
+      return { action: "render", status: 404, meta: NOT_FOUND_META };
     } catch {
-      return true;
+      return {
+        action: "render",
+        status: 200,
+        meta: {
+          title: "精選系列 | MiniStyleCards",
+          description: STATIC_ROUTE_META["/collections"].description,
+          canonicalUrl: `${CANONICAL_ORIGIN}${reqPath}`,
+        },
+      };
     }
   }
 
-  if (cleanPath.startsWith("/journal/")) {
-    const journalParam = cleanPath.slice("/journal/".length);
-    if (!journalParam || journalParam.includes("/")) return false;
+  if (reqPath.startsWith("/journal/")) {
+    const journalParam = reqPath.slice("/journal/".length);
+    if (!journalParam || journalParam.includes("/")) {
+      return { action: "render", status: 404, meta: NOT_FOUND_META };
+    }
     let decoded = journalParam;
     try {
       decoded = decodeURIComponent(journalParam);
     } catch {}
+
     try {
       const postsRes = await fetchJsonCached("/api/posts?limit=1000");
       const posts = Array.isArray(postsRes) ? postsRes : postsRes?.docs || [];
-      const foundInList = posts.some(
+      let foundPost = posts.find(
         (post: any) =>
           post.slug === journalParam ||
           post.slug === decoded ||
           String(post.id) === journalParam ||
           String(post.id) === decoded
       );
-      if (foundInList) return true;
 
-      const directRes = await fetch(`https://admin.ministylecards.com/api/posts/${encodeURIComponent(decoded)}`);
-      if (directRes.status === 404) return false;
-      if (directRes.ok) {
-        const data = await directRes.json().catch(() => null);
-        return Boolean(data && !data.error);
+      if (!foundPost) {
+        const directRes = await fetch(`https://admin.ministylecards.com/api/posts/${encodeURIComponent(decoded)}`);
+        if (directRes.status === 404) {
+          return { action: "render", status: 404, meta: NOT_FOUND_META };
+        }
+        if (directRes.ok) {
+          const data = await directRes.json().catch(() => null);
+          if (data && !data.error) {
+            foundPost = data;
+          }
+        }
       }
-      return false;
+
+      if (!foundPost) {
+        return { action: "render", status: 404, meta: NOT_FOUND_META };
+      }
+
+      const canonicalSlug = foundPost.slug || String(foundPost.id);
+      if (foundPost.slug && canonicalSlug !== journalParam && canonicalSlug !== decoded) {
+        return {
+          action: "redirect",
+          status: 301,
+          location: `/journal/${encodeURIComponent(canonicalSlug)}${qs}`,
+        };
+      }
+
+      return {
+        action: "render",
+        status: 200,
+        meta: {
+          title: `${foundPost.title} - MINI Style Cards`,
+          description: cleanPlainSummary(foundPost.excerpt, `${foundPost.title} 的文章內容`),
+          canonicalUrl: `${CANONICAL_ORIGIN}/journal/${canonicalSlug}`,
+          image: foundPost.feature_image ? `https://admin.ministylecards.com${foundPost.feature_image}` : undefined,
+        },
+      };
     } catch {
-      return true;
+      return {
+        action: "render",
+        status: 200,
+        meta: {
+          title: "婚禮誌 & 文章分享 | MiniStyleCards",
+          description: STATIC_ROUTE_META["/journal"].description,
+          canonicalUrl: `${CANONICAL_ORIGIN}${reqPath}`,
+        },
+      };
     }
   }
 
-  return false;
+  return { action: "render", status: 404, meta: NOT_FOUND_META };
 }
+
+const ALLOWED_IMAGE_HOSTS = new Set([
+  "admin.ministylecards.com",
+  "cdn.ministylecards.com",
+  "images.unsplash.com",
+]);
+
+const IMG_CACHE_TTL = 24 * 60 * 60 * 1000;
+const MAX_IMG_CACHE_ENTRIES = 300;
+const optimizedImageCache = new Map<string, { buffer: Buffer; contentType: string; expiresAt: number }>();
+const inFlightImageRequests = new Map<string, Promise<{ buffer: Buffer; contentType: string }>>();
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
+  app.set("trust proxy", 1);
 
   // App-level compression
   app.use(compression());
@@ -178,7 +539,9 @@ async function startServer() {
   // Redirect non-www apex domain to canonical www.ministylecards.com
   app.use((req, res, next) => {
     const rawHost = (req.headers["x-forwarded-host"] || req.headers.host || "").toString();
-    const hostname = rawHost.split(",")[0].trim().toLowerCase().split(":")[0];
+    const hostname =
+      rawHost.split(",")[0].trim().toLowerCase().split(":")[0] ||
+      (req.hostname || "").toLowerCase();
     if (
       hostname === "ministylecards.com" &&
       (req.method === "GET" || req.method === "HEAD") &&
@@ -203,6 +566,7 @@ async function startServer() {
 
     if (req.path.startsWith('/api/') || req.path === '/api') {
       if (
+        req.path === '/api/img' ||
         req.path === '/api/send-email' ||
         req.path === '/api/send-order-receipt' ||
         req.path === '/api/tappay/notify' ||
@@ -214,6 +578,98 @@ async function startServer() {
       return apiProxy(req, res, next);
     }
     return next();
+  });
+
+  // On-the-fly image optimization endpoint for trusted domains
+  app.get("/api/img", async (req, res) => {
+    const rawUrl = typeof req.query.url === "string" ? req.query.url : "";
+    if (!rawUrl) {
+      return res.status(400).send("Missing url");
+    }
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(rawUrl);
+    } catch {
+      return res.status(400).send("Invalid url");
+    }
+
+    if (
+      (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") ||
+      !ALLOWED_IMAGE_HOSTS.has(parsedUrl.hostname)
+    ) {
+      return res.status(403).send("Disallowed host");
+    }
+
+    const reqWidth = parseInt(String(req.query.w || "800"), 10);
+    const width = Number.isFinite(reqWidth) ? Math.min(1600, Math.max(40, reqWidth)) : 800;
+    const reqQuality = parseInt(String(req.query.q || "78"), 10);
+    const quality = Number.isFinite(reqQuality) ? Math.min(90, Math.max(40, reqQuality)) : 78;
+    const wantsWebp = (req.headers.accept || "").includes("image/webp");
+    const format = wantsWebp ? "webp" : "jpeg";
+
+    const cacheKey = `${parsedUrl.toString()}|w=${width}|q=${quality}|f=${format}`;
+    const now = Date.now();
+    const cached = optimizedImageCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      res.set({
+        "Content-Type": cached.contentType,
+        "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
+        Vary: "Accept",
+      });
+      return res.send(cached.buffer);
+    }
+
+    try {
+      let pending = inFlightImageRequests.get(cacheKey);
+      if (!pending) {
+        pending = (async () => {
+          const upstream = await fetch(parsedUrl.toString());
+          if (!upstream.ok) {
+            throw new Error(`Upstream status ${upstream.status}`);
+          }
+          const origContentType = upstream.headers.get("content-type") || "image/jpeg";
+          const inputBuffer = Buffer.from(await upstream.arrayBuffer());
+
+          try {
+            const pipeline = sharp(inputBuffer)
+              .rotate()
+              .resize({ width, withoutEnlargement: true });
+            const outBuffer = wantsWebp
+              ? await pipeline.webp({ quality, effort: 3 }).toBuffer()
+              : await pipeline.jpeg({ quality, mozjpeg: true }).toBuffer();
+            const outType = wantsWebp ? "image/webp" : "image/jpeg";
+            return { buffer: outBuffer, contentType: outType };
+          } catch {
+            return { buffer: inputBuffer, contentType: origContentType };
+          }
+        })();
+        inFlightImageRequests.set(cacheKey, pending);
+      }
+
+      const result = await pending;
+      inFlightImageRequests.delete(cacheKey);
+
+      if (optimizedImageCache.size >= MAX_IMG_CACHE_ENTRIES) {
+        const oldestKey = optimizedImageCache.keys().next().value;
+        if (oldestKey) optimizedImageCache.delete(oldestKey);
+      }
+      optimizedImageCache.set(cacheKey, {
+        ...result,
+        expiresAt: Date.now() + IMG_CACHE_TTL,
+      });
+
+      res.set({
+        "Content-Type": result.contentType,
+        "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
+        Vary: "Accept",
+      });
+      return res.send(result.buffer);
+    } catch (err) {
+      inFlightImageRequests.delete(cacheKey);
+      console.warn(`Image optimization error for ${parsedUrl.toString()}:`, err);
+      return res.redirect(302, parsedUrl.toString());
+    }
   });
 
   // Middleware to parse JSON bodies for our own custom routes
@@ -587,32 +1043,38 @@ async function startServer() {
         return next();
       }
 
-      const valid = await isValidAppRoute(req.path);
-      if (!valid) {
-        try {
-          const template = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf-8");
-          const html = await vite.transformIndexHtml(req.originalUrl, template);
-          return res.status(404).set({ "Content-Type": "text/html" }).end(html);
-        } catch (err) {
-          return next(err);
-        }
+      const resolution = await resolveRouteRequest(req.path, req.originalUrl);
+      if (resolution.action === "redirect") {
+        return res.redirect(resolution.status, resolution.location);
       }
 
-      return next();
+      try {
+        const rawTemplate = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf-8");
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
+        const finalHtml = injectRouteMetaHtml(transformed, resolution.meta);
+        return res.status(resolution.status).set({ "Content-Type": "text/html" }).end(finalHtml);
+      } catch (err) {
+        return next(err);
+      }
     });
 
-    // We must use vite middlewares AFTER our custom API routes and 404 check
+    // We must use vite middlewares AFTER our custom API routes and route handler
     app.use(vite.middlewares);
   } else {
     // Production setup
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    const distHtml = fs.readFileSync(path.join(distPath, "index.html"), "utf-8");
+    app.use(express.static(distPath, { index: false, maxAge: "7d" }));
     app.get("*", async (req, res) => {
       if (ASSET_EXT_REGEX.test(req.path)) {
         return res.status(404).end();
       }
-      const valid = await isValidAppRoute(req.path);
-      return res.status(valid ? 200 : 404).sendFile(path.join(distPath, "index.html"));
+      const resolution = await resolveRouteRequest(req.path, req.originalUrl);
+      if (resolution.action === "redirect") {
+        return res.redirect(resolution.status, resolution.location);
+      }
+      const finalHtml = injectRouteMetaHtml(distHtml, resolution.meta);
+      return res.status(resolution.status).set({ "Content-Type": "text/html" }).send(finalHtml);
     });
   }
 

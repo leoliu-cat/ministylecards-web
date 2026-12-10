@@ -56,6 +56,7 @@ export function NewArrivalPage() {
         breadcrumbs={[{ label: '首頁', to: '/' }, { label: '最新商品' }]}
         products={products}
         hideCollections={true}
+        loading={loading}
       />
     </>
   );

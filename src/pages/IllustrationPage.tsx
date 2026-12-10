@@ -3,6 +3,7 @@ import React, { useState, useEffect } from "react";
 import { ChevronRight, ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { SEO } from "../components/SEO";
+import { getOptimizedImageUrl, getResponsiveSrcSet } from "../lib/image";
 
 export function IllustrationPage() {
   const [products, setProducts] = useState<any[]>([]);
@@ -117,8 +118,19 @@ export function IllustrationPage() {
                 <div className="w-32 h-32 md:w-40 md:h-40 xl:w-48 xl:h-48 mb-4 md:mb-5 lg:mb-6 rounded-full overflow-hidden bg-gray-50 flex-shrink-0 border-2 border-transparent group-hover:border-[#EAD9CA] transition-colors shadow-sm">
                   <img
                     loading="lazy"
-                    src={artist.image}
+                    decoding="async"
+                    width={192}
+                    height={192}
+                    src={getOptimizedImageUrl(artist.image, 384, 78)}
+                    srcSet={getResponsiveSrcSet(artist.image, [256, 384], 78)}
+                    sizes="(max-width: 768px) 128px, 192px"
                     alt={artist.name}
+                    onError={(e) => {
+                      if (e.currentTarget.src !== artist.image) {
+                        e.currentTarget.removeAttribute("srcset");
+                        e.currentTarget.src = artist.image;
+                      }
+                    }}
                     className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
                   />
                 </div>

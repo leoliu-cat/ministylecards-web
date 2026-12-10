@@ -2,6 +2,7 @@ import { API_BASE_URL } from '../config';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SEO } from '../components/SEO';
+import { getOptimizedImageUrl, getResponsiveSrcSet } from '../lib/image';
 
 export function CollectionsPage() {
   const [collections, setCollections] = useState<any[]>([]);
@@ -56,9 +57,19 @@ export function CollectionsPage() {
                 className={`group relative rounded-xl overflow-hidden flex flex-col ${className}`}
               >
                 <div className="relative flex-1 overflow-hidden bg-gray-100 rounded-xl">
-                  <img loading="lazy" 
-                    src={image} 
-                    alt={collection.cover_image_alt || collection.title} 
+                  <img
+                    loading={index < 2 ? "eager" : "lazy"}
+                    decoding="async"
+                    src={getOptimizedImageUrl(image, 720, 78)}
+                    srcSet={getResponsiveSrcSet(image, [480, 720, 1080], 78)}
+                    sizes="(max-width: 768px) 92vw, 50vw"
+                    alt={collection.cover_image_alt || collection.title}
+                    onError={(e) => {
+                      if (e.currentTarget.src !== image) {
+                        e.currentTarget.removeAttribute('srcset');
+                        e.currentTarget.src = image;
+                      }
+                    }}
                     className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                   />
                 </div>

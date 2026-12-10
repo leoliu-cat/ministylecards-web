@@ -543,6 +543,11 @@ a {
     min-height: 210px;
   }
 
+  .collectionCard > div:first-child {
+    aspect-ratio: 4 / 3;
+    flex: none !important;
+  }
+
   .processGrid {
     grid-template-columns: 1fr;
     gap: 26px;

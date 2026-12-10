@@ -46,6 +46,7 @@ export function WeddingFavorsPage() {
         subtitle="Wedding Favors"
         breadcrumbs={[{ label: '首頁', to: '/' }, { label: '婚禮小物' }]}
         products={products}
+        loading={loading}
       />
     </>
   );

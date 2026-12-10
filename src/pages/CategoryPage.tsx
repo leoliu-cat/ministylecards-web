@@ -48,6 +48,7 @@ export function CategoryPage() {
         breadcrumbs={[{ label: '首頁', to: '/' }, { label: '喜帖' }]}
         products={products}
         hideCollections={false}
+        loading={loading}
       />
     </>
   );

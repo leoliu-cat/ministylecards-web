@@ -13,6 +13,7 @@ import { NotFoundPage } from './NotFoundPage';
 import Markdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import { ImageMagnifier } from '../components/ImageMagnifier';
+import { getOptimizedImageUrl } from '../lib/image';
 
 export function ProductDetailPage() {
   const { productId } = useParams<{ productId: string }>();
@@ -715,18 +716,26 @@ export function ProductDetailPage() {
                   <div className="w-full lg:w-[60%] flex flex-col-reverse sm:flex-row gap-3 xl:gap-4">
                   <div className="flex sm:flex-col gap-2 sm:gap-3 shrink-0 overflow-x-auto sm:w-16 xl:w-20 pb-2 sm:pb-0 hide-scrollbar">
                      {productData.images && productData.images.length > 0 ? productData.images.map((img: string, idx: number) => (
-                        <img loading="lazy" 
+                        <img
+                           loading="lazy"
+                           decoding="async"
+                           width={80}
+                           height={104}
                            key={idx} 
-                           src={img} 
+                           src={getOptimizedImageUrl(img, 180, 75)} 
                            onClick={() => setSelectedImage(img)}
                            className={`w-[60px] sm:w-full aspect-[500/647] object-cover rounded cursor-pointer transition-all border shrink-0 ${selectedImage === img ? 'border-[#c98f6a]' : 'border-transparent hover:border-gray-300 opacity-80 hover:opacity-100'}`} 
                            alt={`Thumbnail ${idx + 1}`}
                         />
                      )) : 
                         [1, 2, 3, 4].map(n => (
-                            <img loading="lazy" 
+                            <img
+                               loading="lazy"
+                               decoding="async"
+                               width={80}
+                               height={104}
                                key={n} 
-                               src={productData.image} 
+                               src={getOptimizedImageUrl(productData.image, 180, 75)} 
                                className={`w-[60px] sm:w-full aspect-[500/647] object-cover rounded cursor-pointer transition-all border shrink-0 ${n === 1 ? 'border-[#c98f6a]' : 'border-transparent hover:border-gray-300 opacity-80 hover:opacity-100'}`} 
                                alt="Thumbnail"
                             />
@@ -735,7 +744,7 @@ export function ProductDetailPage() {
                   </div>
                   <div className="flex-1">
                      <ImageMagnifier 
-                        src={selectedImage || productData.image} 
+                        src={getOptimizedImageUrl(selectedImage || productData.image, 1000, 82)} 
                         className="w-full aspect-[500/647] object-cover rounded-lg shadow-sm" 
                         alt={productData.title} 
                      />

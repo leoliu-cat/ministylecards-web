@@ -47,6 +47,7 @@ export function MarriageCertificatePage() {
         subtitle="Marriage Certificate"
         breadcrumbs={[{ label: '首頁', to: '/' }, { label: '婚禮書約' }]}
         products={products}
+        loading={loading}
       />
     </>
   );

@@ -2,6 +2,7 @@ import { API_BASE_URL } from '../config';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { SEO } from '../components/SEO';
+import { getOptimizedImageUrl, getResponsiveSrcSet } from '../lib/image';
 
 const categories = [
   {
@@ -172,8 +173,22 @@ export function HomePage() {
       <section className="flex flex-col md:block md:relative md:h-[600px] overflow-hidden bg-[#f3ede8]">
         <div className="w-full h-[360px] relative md:h-auto md:absolute md:inset-0 md:z-0 md:w-[85%] lg:w-[80%]">
           <img
-            src="https://cdn.ministylecards.com/hero/custom-wedding-rings-and-invitation.jpg"
+            src={getOptimizedImageUrl('https://cdn.ministylecards.com/hero/custom-wedding-rings-and-invitation.jpg', 960, 78)}
+            srcSet={getResponsiveSrcSet('https://cdn.ministylecards.com/hero/custom-wedding-rings-and-invitation.jpg', [480, 768, 1200], 78)}
+            sizes="(max-width: 768px) 100vw, 80vw"
+            width={1200}
+            height={800}
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
             alt="MINIStyleCards 客製化婚禮喜帖、信封與戒指情境照"
+            onError={(e) => {
+              const fallback = 'https://cdn.ministylecards.com/hero/custom-wedding-rings-and-invitation.jpg';
+              if (e.currentTarget.src !== fallback) {
+                e.currentTarget.removeAttribute('srcset');
+                e.currentTarget.src = fallback;
+              }
+            }}
             className="absolute inset-0 w-full h-full object-cover object-center md:object-left md:mask-image-[linear-gradient(to_right,white_70%,transparent_100%)]"
             style={{ WebkitMaskImage: 'linear-gradient(to right, white 60%, transparent 100%)', maskImage: 'linear-gradient(to right, white 60%, transparent 100%)' }}
           />
@@ -214,7 +229,22 @@ export function HomePage() {
           {displayCategories.map((item) => (
             <Link className="categoryCard" to={item.href} key={item.title}>
               <div className="categoryIcon">
-                <img loading="lazy" src={item.image} alt={item.alt} />
+                <img
+                  loading="eager"
+                  decoding="async"
+                  width={72}
+                  height={72}
+                  src={getOptimizedImageUrl(item.image, 160, 75)}
+                  srcSet={getResponsiveSrcSet(item.image, [112, 160], 75)}
+                  sizes="(max-width: 900px) 52px, 72px"
+                  alt={item.alt}
+                  onError={(e) => {
+                    if (e.currentTarget.src !== item.image) {
+                      e.currentTarget.removeAttribute('srcset');
+                      e.currentTarget.src = item.image;
+                    }
+                  }}
+                />
               </div>
               <div>
                 <h3>{item.title}</h3>
@@ -234,8 +264,22 @@ export function HomePage() {
         <div className="collectionGrid">
           {displayCollections.map((item) => (
             <Link to={item.href} className={`collectionCard ${item.className || ''}`} key={item.title}>
-              <div style={{ position: 'relative', overflow: 'hidden', flex: 1, borderRadius: '10px' }}>
-                <img loading="lazy" src={item.image} alt={item.alt} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              <div style={{ position: 'relative', overflow: 'hidden', flex: 1, borderRadius: '10px', backgroundColor: '#f3ede8' }}>
+                <img
+                  loading="lazy"
+                  decoding="async"
+                  src={getOptimizedImageUrl(item.image, 640, 76)}
+                  srcSet={getResponsiveSrcSet(item.image, [400, 640, 900], 76)}
+                  sizes="(max-width: 900px) 92vw, 420px"
+                  alt={item.alt}
+                  onError={(e) => {
+                    if (e.currentTarget.src !== item.image) {
+                      e.currentTarget.removeAttribute('srcset');
+                      e.currentTarget.src = item.image;
+                    }
+                  }}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
               </div>
               <div className="collectionInfo">
                 <h3 className="font-serif italic text-gray-900 text-[22px] mb-1">{item.title}</h3>
