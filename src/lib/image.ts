@@ -1,12 +1,5 @@
-const OPTIMIZABLE_HOSTS = new Set([
-  'admin.ministylecards.com',
-  'cdn.ministylecards.com',
-  'images.unsplash.com',
-]);
-
 export function resolveFullImageUrl(rawUrl: string | undefined | null): string {
   if (!rawUrl) return '';
-  if (rawUrl.startsWith('/_img?') || rawUrl.startsWith('/api/img?')) return rawUrl;
   if (rawUrl.startsWith('/uploads/')) {
     return `https://admin.ministylecards.com${rawUrl}`;
   }
@@ -20,12 +13,14 @@ export function getOptimizedImageUrl(
 ): string {
   const fullUrl = resolveFullImageUrl(rawUrl);
   if (!fullUrl) return '';
-  if (fullUrl.startsWith('/_img?') || fullUrl.startsWith('/api/img?')) return fullUrl;
 
   try {
     const parsed = new URL(fullUrl);
-    if (OPTIMIZABLE_HOSTS.has(parsed.hostname)) {
-      return `/_img?url=${encodeURIComponent(fullUrl)}&w=${Math.round(width)}&q=${Math.round(quality)}`;
+    if (parsed.hostname === 'images.unsplash.com') {
+      parsed.searchParams.set('auto', 'format');
+      parsed.searchParams.set('w', String(Math.round(width)));
+      parsed.searchParams.set('q', String(Math.round(quality)));
+      return parsed.toString();
     }
   } catch {
     // Non-absolute local assets pass through unchanged
@@ -43,14 +38,14 @@ export function getResponsiveSrcSet(
 
   try {
     const parsed = new URL(fullUrl);
-    if (!OPTIMIZABLE_HOSTS.has(parsed.hostname)) {
-      return undefined;
+    if (parsed.hostname === 'images.unsplash.com') {
+      return widths
+        .map((w) => `${getOptimizedImageUrl(fullUrl, w, quality)} ${Math.round(w)}w`)
+        .join(', ');
     }
   } catch {
     return undefined;
   }
 
-  return widths
-    .map((w) => `${getOptimizedImageUrl(fullUrl, w, quality)} ${Math.round(w)}w`)
-    .join(', ');
+  return undefined;
 }

@@ -243,17 +243,9 @@ function escapeHtmlText(str: string): string {
     .replace(/>/g, "&gt;");
 }
 
-function buildOptimizedImgPath(rawUrl: string, width: number, quality = 78): string {
-  return `/_img?url=${encodeURIComponent(rawUrl)}&w=${Math.round(width)}&q=${Math.round(quality)}`;
-}
-
 function buildPreloadTag(preload: RouteMeta["preloadImage"]): string {
   if (!preload) return "";
-  const href = buildOptimizedImgPath(preload.url, preload.defaultWidth, preload.quality);
-  const srcSet = preload.widths
-    .map((w) => `${buildOptimizedImgPath(preload.url, w, preload.quality)} ${w}w`)
-    .join(", ");
-  return `<link id="lcp-preload" rel="preload" as="image" href="${escapeHtmlAttr(href)}" imagesrcset="${escapeHtmlAttr(srcSet)}" imagesizes="${escapeHtmlAttr(preload.sizes)}" fetchpriority="high" />`;
+  return `<link id="lcp-preload" rel="preload" as="image" href="${escapeHtmlAttr(preload.url)}" fetchpriority="high" />`;
 }
 
 function injectRouteMetaHtml(html: string, meta: RouteMeta): string {
