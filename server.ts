@@ -245,6 +245,9 @@ function escapeHtmlText(str: string): string {
 
 function buildPreloadTag(preload: RouteMeta["preloadImage"]): string {
   if (!preload) return "";
+  if (preload.url === HERO_IMAGE_URL) {
+    return `<link id="lcp-preload" rel="preload" as="image" href="/opt-img/hero-768.webp" imagesrcset="/opt-img/hero-480.webp 480w, /opt-img/hero-768.webp 768w, /opt-img/hero-1200.webp 1200w" imagesizes="(max-width: 768px) 100vw, 80vw" fetchpriority="high" />`;
+  }
   return `<link id="lcp-preload" rel="preload" as="image" href="${escapeHtmlAttr(preload.url)}" fetchpriority="high" />`;
 }
 

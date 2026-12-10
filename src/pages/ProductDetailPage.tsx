@@ -13,7 +13,7 @@ import { NotFoundPage } from './NotFoundPage';
 import Markdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import { ImageMagnifier } from '../components/ImageMagnifier';
-import { getOptimizedImageUrl, getResponsiveSrcSet } from '../lib/image';
+import { getOptimizedImageUrl, getResponsiveSrcSet, resolveFullImageUrl } from '../lib/image';
 
 export function ProductDetailPage() {
   const { productId } = useParams<{ productId: string }>();
@@ -743,19 +743,23 @@ export function ProductDetailPage() {
                      }
                   </div>
                   <div className="flex-1">
-                     <ImageMagnifier 
-                        src={getOptimizedImageUrl(selectedImage || productData.image, 760, 80)} 
-                        srcSet={getResponsiveSrcSet(selectedImage || productData.image, [400, 640, 960], 80)}
-                        sizes="(max-width: 1023px) 92vw, 560px"
-                        zoomSrc={getOptimizedImageUrl(selectedImage || productData.image, 1400, 82)}
-                        fallbackSrc={selectedImage || productData.image}
-                        width={500}
-                        height={647}
-                        loading="eager"
-                        fetchPriority="high"
-                        className="w-full aspect-[500/647] object-cover rounded-lg shadow-sm" 
-                        alt={productData.title} 
-                     />
+                     {(selectedImage || productData.image) ? (
+                       <ImageMagnifier 
+                          src={getOptimizedImageUrl(selectedImage || productData.image, 760, 80)} 
+                          srcSet={getResponsiveSrcSet(selectedImage || productData.image, [400, 640, 960], 80)}
+                          sizes="(max-width: 1023px) 92vw, 560px"
+                          zoomSrc={resolveFullImageUrl(selectedImage || productData.image)}
+                          fallbackSrc={resolveFullImageUrl(selectedImage || productData.image)}
+                          width={500}
+                          height={647}
+                          loading="eager"
+                          fetchPriority="high"
+                          className="w-full aspect-[500/647] object-cover rounded-lg shadow-sm" 
+                          alt={productData.title} 
+                       />
+                     ) : (
+                       <div className="w-full aspect-[500/647] bg-gray-100 animate-pulse rounded-lg" />
+                     )}
                   </div>
                </div>
 

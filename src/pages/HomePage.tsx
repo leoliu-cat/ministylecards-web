@@ -103,6 +103,7 @@ const collections = [
 
 export function HomePage() {
   const [apiCollections, setApiCollections] = useState<any[]>([]);
+  const [collectionsLoaded, setCollectionsLoaded] = useState(false);
   const [apiCategories, setApiCategories] = useState<any[]>([]);
 
   useEffect(() => {
@@ -113,8 +114,12 @@ export function HomePage() {
         // Filter out illustrator collections so they don't appear in Featured Collections
         const featuredCollections = collectionsData.filter((c: any) => !c.slug.includes('illustrator') && !c.title.includes('老師'));
         setApiCollections(featuredCollections.slice(0, 5));
+        setCollectionsLoaded(true);
       })
-      .catch(err => console.warn('Could not fetch collections (possibly dev server restart):', err.message));
+      .catch(err => {
+        console.warn('Could not fetch collections (possibly dev server restart):', err.message);
+        setCollectionsLoaded(true);
+      });
 
     fetch(`${API_BASE_URL}/api/categories?limit=1000`)
       .then(res => res.json())
@@ -262,34 +267,49 @@ export function HomePage() {
         </div>
 
         <div className="collectionGrid">
-          {displayCollections.map((item) => (
-            <Link to={item.href} className={`collectionCard ${item.className || ''}`} key={item.title}>
-              <div style={{ position: 'relative', overflow: 'hidden', flex: 1, borderRadius: '10px', backgroundColor: '#f3ede8' }}>
-                <img
-                  loading="lazy"
-                  decoding="async"
-                  src={getOptimizedImageUrl(item.image, 640, 76)}
-                  srcSet={getResponsiveSrcSet(item.image, [400, 640, 900], 76)}
-                  sizes="(max-width: 900px) 92vw, 420px"
-                  alt={item.alt}
-                  onError={(e) => {
-                    if (e.currentTarget.src !== item.image) {
-                      e.currentTarget.removeAttribute('srcset');
-                      e.currentTarget.src = item.image;
-                    }
-                  }}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                />
-              </div>
-              <div className="collectionInfo">
-                <h3 className="font-serif italic text-gray-900 text-[22px] mb-1">{item.title}</h3>
-                <p className="text-[13px] text-gray-500 mb-2 truncate">{item.subtitle}</p>
-                <div className="text-[12px] text-[#8b4e36] font-medium tracking-widest flex items-center gap-1 group-hover:gap-2 transition-all">
-                  探索系列 <span>→</span>
+          {!collectionsLoaded ? (
+            Array.from({ length: 5 }).map((_, index) => (
+              <div
+                key={`col-skel-${index}`}
+                className={`collectionCard ${index === 0 ? 'large' : (index === 2 ? 'tall' : '')}`}
+              >
+                <div style={{ flex: 1, borderRadius: '10px', backgroundColor: '#f3ede8' }} className="animate-pulse" />
+                <div className="collectionInfo">
+                  <div className="h-6 w-28 bg-gray-100 rounded mb-2 animate-pulse" />
+                  <div className="h-4 w-40 bg-gray-100 rounded animate-pulse" />
                 </div>
               </div>
-            </Link>
-          ))}
+            ))
+          ) : (
+            displayCollections.map((item) => (
+              <Link to={item.href} className={`collectionCard ${item.className || ''}`} key={item.title}>
+                <div style={{ position: 'relative', overflow: 'hidden', flex: 1, borderRadius: '10px', backgroundColor: '#f3ede8' }}>
+                  <img
+                    loading="lazy"
+                    decoding="async"
+                    src={getOptimizedImageUrl(item.image, 640, 76)}
+                    srcSet={getResponsiveSrcSet(item.image, [400, 640, 900], 76)}
+                    sizes="(max-width: 900px) 92vw, 420px"
+                    alt={item.alt}
+                    onError={(e) => {
+                      if (e.currentTarget.src !== item.image) {
+                        e.currentTarget.removeAttribute('srcset');
+                        e.currentTarget.src = item.image;
+                      }
+                    }}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                </div>
+                <div className="collectionInfo">
+                  <h3 className="font-serif italic text-gray-900 text-[22px] mb-1">{item.title}</h3>
+                  <p className="text-[13px] text-gray-500 mb-2 truncate">{item.subtitle}</p>
+                  <div className="text-[12px] text-[#8b4e36] font-medium tracking-widest flex items-center gap-1 group-hover:gap-2 transition-all">
+                    探索系列 <span>→</span>
+                  </div>
+                </div>
+              </Link>
+            ))
+          )}
         </div>
       </section>
 

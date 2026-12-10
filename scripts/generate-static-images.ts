@@ -1,0 +1,170 @@
+import fs from "fs";
+import path from "path";
+import crypto from "crypto";
+import sharp from "sharp";
+
+const OUT_DIR = path.resolve(process.cwd(), "public/opt-img");
+const MANIFEST_PATH = path.resolve(process.cwd(), "src/lib/imageManifest.ts");
+
+interface Job {
+  url: string;
+  id: string;
+  widths: number[];
+  quality: number;
+}
+
+function hashId(url: string): string {
+  return crypto.createHash("sha1").update(url).digest("hex").slice(0, 12);
+}
+
+function toAbs(raw: string): string {
+  if (raw.startsWith("http://") || raw.startsWith("https://")) return raw;
+  if (raw.startsWith("/")) return `https://admin.ministylecards.com${raw}`;
+  return `https://admin.ministylecards.com/${raw}`;
+}
+
+async function main() {
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+
+  const jobs = new Map<string, Job>();
+  const addJob = (rawUrl: string, widths: number[], quality = 78, customId?: string) => {
+    const url = toAbs(rawUrl);
+    const existing = jobs.get(url);
+    if (existing) {
+      const merged = Array.from(new Set([...existing.widths, ...widths])).sort((a, b) => a - b);
+      existing.widths = merged;
+      return;
+    }
+    jobs.set(url, {
+      url,
+      id: customId || hashId(url),
+      widths: [...widths].sort((a, b) => a - b),
+      quality,
+    });
+  };
+
+  // 1. Homepage Hero
+  addJob(
+    "https://cdn.ministylecards.com/hero/custom-wedding-rings-and-invitation.jpg",
+    [480, 768, 1200],
+    78,
+    "hero"
+  );
+
+  // 2. Homepage Category fallback images
+  const categoryFallbacks = [
+    "https://cdn.ministylecards.com/about/custom-wedding-invitations-ministylecards.jpg",
+    "https://cdn.ministylecards.com/about/modern-marriage-certificate-design.jpg",
+    "https://cdn.ministylecards.com/about/wedding-favors-and-gift-design.jpg",
+    "https://admin.ministylecards.com/uploads/custom-beige-floral-wedding-signature-scroll-closeup-125750.jpg",
+    "https://cdn.ministylecards.com/about/custom-wedding-illustration-design.jpg",
+    "https://cdn.ministylecards.com/about/wedding-website-rsvp-design.jpg",
+  ];
+  for (const u of categoryFallbacks) {
+    addJob(u, [160], 76);
+  }
+
+  // 3. Live API categories, collections, and products
+  const [catsRes, colsRes, prodsRes] = await Promise.all([
+    fetch("https://admin.ministylecards.com/api/categories?limit=1000"),
+    fetch("https://admin.ministylecards.com/api/collections?limit=1000"),
+    fetch("https://admin.ministylecards.com/api/products?limit=1000"),
+  ]);
+  const cats = await catsRes.json();
+  const cols = await colsRes.json();
+  const prods = await prodsRes.json();
+
+  const catList = Array.isArray(cats) ? cats : cats?.docs || [];
+  for (const c of catList) {
+    if (c.image_url) addJob(c.image_url, [160], 76);
+  }
+
+  const colList = Array.isArray(cols) ? cols : cols?.docs || [];
+  for (const c of colList) {
+    if (c.cover_image) addJob(c.cover_image, [480, 800], 78);
+  }
+
+  const prodList = Array.isArray(prods) ? prods : prods?.docs || prods?.data || [];
+  for (const p of prodList) {
+    if (p.images?.[0]) {
+      addJob(p.images[0], [480, 800], 78);
+    }
+  }
+
+  const jobList = Array.from(jobs.values());
+  console.log(`Processing ${jobList.length} unique images...`);
+
+  const manifest: Record<string, { id: string; widths: number[] }> = {};
+  let totalBytes = 0;
+  let totalFiles = 0;
+  let errors = 0;
+
+  const CONCURRENCY = 8;
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < jobList.length) {
+      const idx = cursor++;
+      const job = jobList[idx];
+      try {
+        const res = await fetch(job.url);
+        if (!res.ok) {
+          console.warn(`Skip (${res.status}): ${job.url}`);
+          errors++;
+          continue;
+        }
+        const inputBuf = Buffer.from(await res.arrayBuffer());
+        const generatedWidths: number[] = [];
+
+        for (const w of job.widths) {
+          const outFile = path.join(OUT_DIR, `${job.id}-${w}.webp`);
+          const outBuf = await sharp(inputBuf)
+            .rotate()
+            .resize({ width: w, withoutEnlargement: true })
+            .webp({ quality: job.quality, effort: 4 })
+            .toBuffer();
+          fs.writeFileSync(outFile, outBuf);
+          totalBytes += outBuf.length;
+          totalFiles++;
+          generatedWidths.push(w);
+        }
+
+        manifest[job.url] = {
+          id: job.id,
+          widths: generatedWidths,
+        };
+      } catch (err: any) {
+        console.warn(`Error processing ${job.url}:`, err?.message || err);
+        errors++;
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+
+  const manifestEntries = Object.entries(manifest)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([url, info]) => `  ${JSON.stringify(url)}: { id: ${JSON.stringify(info.id)}, widths: ${JSON.stringify(info.widths)} },`)
+    .join("\n");
+
+  const manifestCode = `// Auto-generated by scripts/generate-static-images.ts
+export interface StaticImageEntry {
+  id: string;
+  widths: number[];
+}
+
+export const IMAGE_MANIFEST: Record<string, StaticImageEntry> = {
+${manifestEntries}
+};
+`;
+
+  fs.writeFileSync(MANIFEST_PATH, manifestCode, "utf-8");
+  console.log(
+    `Done! ${Object.keys(manifest).length} images -> ${totalFiles} WebP files (${(totalBytes / 1024 / 1024).toFixed(2)} MB), errors: ${errors}`
+  );
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

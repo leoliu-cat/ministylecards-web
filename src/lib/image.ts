@@ -1,3 +1,5 @@
+import { IMAGE_MANIFEST } from './imageManifest';
+
 export function resolveFullImageUrl(rawUrl: string | undefined | null): string {
   if (!rawUrl) return '';
   if (rawUrl.startsWith('/uploads/')) {
@@ -13,6 +15,13 @@ export function getOptimizedImageUrl(
 ): string {
   const fullUrl = resolveFullImageUrl(rawUrl);
   if (!fullUrl) return '';
+
+  const entry = IMAGE_MANIFEST[fullUrl];
+  if (entry && entry.widths.length > 0) {
+    const chosenWidth =
+      entry.widths.find((w) => w >= width) ?? entry.widths[entry.widths.length - 1];
+    return `/opt-img/${entry.id}-${chosenWidth}.webp`;
+  }
 
   try {
     const parsed = new URL(fullUrl);
@@ -35,6 +44,14 @@ export function getResponsiveSrcSet(
 ): string | undefined {
   const fullUrl = resolveFullImageUrl(rawUrl);
   if (!fullUrl) return undefined;
+
+  const entry = IMAGE_MANIFEST[fullUrl];
+  if (entry) {
+    if (entry.widths.length <= 1) return undefined;
+    return entry.widths
+      .map((w) => `/opt-img/${entry.id}-${w}.webp ${w}w`)
+      .join(', ');
+  }
 
   try {
     const parsed = new URL(fullUrl);
