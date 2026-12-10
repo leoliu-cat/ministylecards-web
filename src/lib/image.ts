@@ -6,7 +6,7 @@ const OPTIMIZABLE_HOSTS = new Set([
 
 export function resolveFullImageUrl(rawUrl: string | undefined | null): string {
   if (!rawUrl) return '';
-  if (rawUrl.startsWith('/api/img?')) return rawUrl;
+  if (rawUrl.startsWith('/_img?') || rawUrl.startsWith('/api/img?')) return rawUrl;
   if (rawUrl.startsWith('/uploads/')) {
     return `https://admin.ministylecards.com${rawUrl}`;
   }
@@ -20,12 +20,12 @@ export function getOptimizedImageUrl(
 ): string {
   const fullUrl = resolveFullImageUrl(rawUrl);
   if (!fullUrl) return '';
-  if (fullUrl.startsWith('/api/img?')) return fullUrl;
+  if (fullUrl.startsWith('/_img?') || fullUrl.startsWith('/api/img?')) return fullUrl;
 
   try {
     const parsed = new URL(fullUrl);
     if (OPTIMIZABLE_HOSTS.has(parsed.hostname)) {
-      return `/api/img?url=${encodeURIComponent(fullUrl)}&w=${Math.round(width)}&q=${Math.round(quality)}`;
+      return `/_img?url=${encodeURIComponent(fullUrl)}&w=${Math.round(width)}&q=${Math.round(quality)}`;
     }
   } catch {
     // Non-absolute local assets pass through unchanged

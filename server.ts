@@ -61,11 +61,21 @@ interface RouteMeta {
   canonicalUrl?: string;
   image?: string;
   noIndex?: boolean;
+  isHome?: boolean;
+  preloadImage?: {
+    url: string;
+    widths: number[];
+    defaultWidth: number;
+    sizes: string;
+    quality: number;
+  };
 }
 
 type RouteResolution =
   | { action: "redirect"; status: 301; location: string }
   | { action: "render"; status: 200 | 404; meta: RouteMeta };
+
+const HERO_IMAGE_URL = "https://cdn.ministylecards.com/hero/custom-wedding-rings-and-invitation.jpg";
 
 const NOT_FOUND_META: RouteMeta = {
   title: "找不到頁面 (404) | MiniStyleCards",
@@ -79,6 +89,14 @@ const STATIC_ROUTE_META: Record<string, RouteMeta> = {
     description:
       "瀏覽 MiniStyleCards 的美式喜帖、似顏繪喜帖、客製結婚書約與婚禮小物。查看設計風格、印刷材質及訂製流程，挑選適合你們的婚禮設計。",
     canonicalUrl: `${CANONICAL_ORIGIN}/`,
+    isHome: true,
+    preloadImage: {
+      url: HERO_IMAGE_URL,
+      widths: [480, 768, 1200],
+      defaultWidth: 768,
+      sizes: "(max-width: 768px) 100vw, 80vw",
+      quality: 78,
+    },
   },
   "/wedding-invitations": {
     title: "客製化喜帖 | MiniStyleCards",
@@ -225,6 +243,19 @@ function escapeHtmlText(str: string): string {
     .replace(/>/g, "&gt;");
 }
 
+function buildOptimizedImgPath(rawUrl: string, width: number, quality = 78): string {
+  return `/_img?url=${encodeURIComponent(rawUrl)}&w=${Math.round(width)}&q=${Math.round(quality)}`;
+}
+
+function buildPreloadTag(preload: RouteMeta["preloadImage"]): string {
+  if (!preload) return "";
+  const href = buildOptimizedImgPath(preload.url, preload.defaultWidth, preload.quality);
+  const srcSet = preload.widths
+    .map((w) => `${buildOptimizedImgPath(preload.url, w, preload.quality)} ${w}w`)
+    .join(", ");
+  return `<link id="lcp-preload" rel="preload" as="image" href="${escapeHtmlAttr(href)}" imagesrcset="${escapeHtmlAttr(srcSet)}" imagesizes="${escapeHtmlAttr(preload.sizes)}" fetchpriority="high" />`;
+}
+
 function injectRouteMetaHtml(html: string, meta: RouteMeta): string {
   const safeTitle = escapeHtmlText(meta.title);
   const safeAttrTitle = escapeHtmlAttr(meta.title);
@@ -262,6 +293,13 @@ function injectRouteMetaHtml(html: string, meta: RouteMeta): string {
       `<meta data-rh="true" name="twitter:image" content="${safeImage}" />`
     );
 
+  const preloadTag = buildPreloadTag(meta.preloadImage);
+  if (/<link[^>]*id=["']lcp-preload["'][^>]*>/i.test(out)) {
+    out = out.replace(/<link[^>]*id=["']lcp-preload["'][^>]*>/i, preloadTag);
+  } else if (preloadTag) {
+    out = out.replace("</head>", `    ${preloadTag}\n  </head>`);
+  }
+
   const extraHeadTags = meta.noIndex
     ? `<meta data-rh="true" name="robots" content="noindex,nofollow" />`
     : meta.canonicalUrl
@@ -272,10 +310,12 @@ function injectRouteMetaHtml(html: string, meta: RouteMeta): string {
         ].join("\n    ")
       : "";
 
-  if (out.includes("<!--ROUTE_HEAD_META-->")) {
-    out = out.replace("<!--ROUTE_HEAD_META-->", extraHeadTags);
-  } else if (extraHeadTags) {
+  if (extraHeadTags) {
     out = out.replace("</head>", `    ${extraHeadTags}\n  </head>`);
+  }
+
+  if (!meta.isHome) {
+    out = out.replace(/<div id="root">[\s\S]*?(?=<script\b|<\/body>)/i, '<div id="root"></div>');
   }
 
   return out;
@@ -353,6 +393,15 @@ async function resolveRouteRequest(reqPath: string, reqOriginalUrl: string): Pro
           ),
           canonicalUrl: `${CANONICAL_ORIGIN}/product/${canonicalSlug}`,
           image: img,
+          preloadImage: img
+            ? {
+                url: img,
+                widths: [400, 640, 960],
+                defaultWidth: 760,
+                sizes: "(max-width: 1023px) 92vw, 560px",
+                quality: 80,
+              }
+            : undefined,
         },
       };
     } catch {
@@ -580,8 +629,8 @@ async function startServer() {
     return next();
   });
 
-  // On-the-fly image optimization endpoint for trusted domains
-  app.get("/api/img", async (req, res) => {
+  // On-the-fly AVIF/WebP/JPEG image optimization endpoint for trusted domains
+  const handleOptimizedImage = async (req: express.Request, res: express.Response) => {
     const rawUrl = typeof req.query.url === "string" ? req.query.url : "";
     if (!rawUrl) {
       return res.status(400).send("Missing url");
@@ -605,8 +654,10 @@ async function startServer() {
     const width = Number.isFinite(reqWidth) ? Math.min(1600, Math.max(40, reqWidth)) : 800;
     const reqQuality = parseInt(String(req.query.q || "78"), 10);
     const quality = Number.isFinite(reqQuality) ? Math.min(90, Math.max(40, reqQuality)) : 78;
-    const wantsWebp = (req.headers.accept || "").includes("image/webp");
-    const format = wantsWebp ? "webp" : "jpeg";
+    const accept = req.headers.accept || "";
+    const wantsAvif = accept.includes("image/avif");
+    const wantsWebp = accept.includes("image/webp");
+    const format = wantsAvif ? "avif" : wantsWebp ? "webp" : "jpeg";
 
     const cacheKey = `${parsedUrl.toString()}|w=${width}|q=${quality}|f=${format}`;
     const now = Date.now();
@@ -635,10 +686,19 @@ async function startServer() {
             const pipeline = sharp(inputBuffer)
               .rotate()
               .resize({ width, withoutEnlargement: true });
-            const outBuffer = wantsWebp
-              ? await pipeline.webp({ quality, effort: 3 }).toBuffer()
-              : await pipeline.jpeg({ quality, mozjpeg: true }).toBuffer();
-            const outType = wantsWebp ? "image/webp" : "image/jpeg";
+            let outBuffer: Buffer;
+            let outType: string;
+            if (wantsAvif) {
+              const avifQuality = Math.min(75, Math.max(38, quality - 20));
+              outBuffer = await pipeline.avif({ quality: avifQuality, effort: 4 }).toBuffer();
+              outType = "image/avif";
+            } else if (wantsWebp) {
+              outBuffer = await pipeline.webp({ quality, effort: 3 }).toBuffer();
+              outType = "image/webp";
+            } else {
+              outBuffer = await pipeline.jpeg({ quality, mozjpeg: true }).toBuffer();
+              outType = "image/jpeg";
+            }
             return { buffer: outBuffer, contentType: outType };
           } catch {
             return { buffer: inputBuffer, contentType: origContentType };
@@ -670,7 +730,10 @@ async function startServer() {
       console.warn(`Image optimization error for ${parsedUrl.toString()}:`, err);
       return res.redirect(302, parsedUrl.toString());
     }
-  });
+  };
+
+  app.get("/_img", handleOptimizedImage);
+  app.get("/api/img", handleOptimizedImage);
 
   // Middleware to parse JSON bodies for our own custom routes
   app.use(express.json({ limit: '25mb' }));
